@@ -122,6 +122,26 @@ class TestSharedSocketJoin:
         assert 'initSocket();' in block, \
             'memory match must join the room from ?room= on load, like the other games'
 
+    def test_memory_match_challenge_host_picks_board_before_dealing(self):
+        js = _read('static/memory_match.js')
+        joined = js.split("socket.on('memory_room_joined'", 1)[1] \
+                   .split("socket.on('memory_partner_update'", 1)[0]
+        assert 'Pick a board size, then deal.' in joined, \
+            'a challenge room must offer the 4x4/6x6 choice before dealing'
+        host_block = joined.split('if (myPlayerNum === 1 && !isGameActive) {', 1)[1]
+        before_deal = host_block.split("socket.emit('memory_start_game'", 1)[0]
+        assert 'urlRoom || bondId' in before_deal and 'return;' in before_deal, \
+            'URL/bond rooms must wait for the host board choice before the auto-deal'
+
+    def test_memory_match_guest_does_not_render_an_undealt_board(self):
+        js = _read('static/memory_match.js')
+        joined = js.split("socket.on('memory_room_joined'", 1)[1] \
+                   .split("socket.on('memory_partner_update'", 1)[0]
+        wait_block = joined.split('if (!isGameActive) {', 1)[1]
+        assert 'Waiting for host to deal' in wait_block
+        assert 'setupBoard(' not in wait_block.split('return;', 1)[0], \
+            'the room placeholder deck must not render before the host deals'
+
     def test_this_or_that_joins_an_already_connected_socket(self):
         js = _read('static/this_or_that.js')
         assert 'if (socket.connected) joinRoom();' in js, \

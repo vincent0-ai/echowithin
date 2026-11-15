@@ -73,6 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (urlRoom) {
         ui.modeSelect.value = 'online';
+        ui.modeSelect.disabled = true;
         ui.startBtn.textContent = 'Join Room';
         initSocket();
     }
@@ -137,13 +138,34 @@ document.addEventListener('DOMContentLoaded', () => {
             ui.sizeSelect.disabled = true;
             ui.startBtn.disabled = true;
 
-            const isGameActive = !!(data.rejoined || data.started || (data.round_no && data.round_no > 0) || (data.matched && data.matched.length > 0) || (cards && cards.length > 0));
+            // `started` is server state (round dealt, cards matched, score on the
+            // board), so a reconnect resumes without re-dealing. A guest who
+            // reloads before the host deals is not "active" and must not render
+            // the room's placeholder deck.
+            const isGameActive = !!(data.started || (data.round_no && data.round_no > 0) || (data.matched && data.matched.length > 0) || (cards && cards.length > 0));
 
             if (myPlayerNum === 1 && !isGameActive) {
+                // A challenge room is joined automatically, before the host has
+                // picked a board. Keep the setup panel so the 4x4/6x6 choice is
+                // real instead of silently dealing the default 4x4.
+                if (urlRoom || bondId) {
+                    ui.sizeSelect.disabled = false;
+                    ui.startBtn.textContent = 'Deal Board';
+                    ui.startBtn.disabled = false;
+                    setStatus('Pick a board size, then deal.');
+                    return;
+                }
                 // Host initial deal only
                 size = parseInt(ui.sizeSelect.value, 10) || 16;
                 setStatus('Dealing your ' + (size >= 36 ? '6×6' : '4×4') + ' board...');
                 socket.emit('memory_start_game', { room: roomId, size });
+                return;
+            }
+
+            if (!isGameActive) {
+                // Guest is in the room but the host has not dealt yet. The
+                // room's placeholder deck must not be rendered as a real board.
+                setStatus('Waiting for host to deal…');
                 return;
             }
 
@@ -162,7 +184,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         socket.on('memory_partner_update', (data) => {
-            setStatus(data.partner_connected ? 'Partner connected.' : 'Waiting for partner...');
+            if (!data.partner_connected) {
+                setStatus('Waiting for partner...');
+                return;
+            }
+            if (!cards.length) {
+                setStatus(myPlayerNum === 1
+                    ? 'Partner connected. Pick a board size, then deal.'
+                    : 'Waiting for host to deal…');
+                return;
+            }
+            setStatus('Partner connected.');
         });
 
         socket.on('memory_start_game', (data) => {

@@ -14,9 +14,12 @@ import os
 import sys
 import tempfile
 import requests
+from dotenv import load_dotenv
 
 # Ensure the app root is on the path so imports resolve.
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+
+load_dotenv()
 
 import key_management
 
@@ -49,24 +52,33 @@ def _send_ntfy(message: str, title: str, tags: str = ""):
 
 
 def _run_recovery_migration():
-    """Boot Flask context only on recovery to migrate pending-vault DEKs."""
+    """Migrate pending-vault DEKs on recovery without booting Flask/gevent."""
     try:
-        from main import app
-        with app.app_context():
-            from security import migrate_pending_vault_deks
-            counts = migrate_pending_vault_deks()
-            if counts:
-                summary = ', '.join(f'{k}: {v}' for k, v in counts.items())
-                msg = f'Vault recovered. Migrated DEKs: {summary}'
-                print(msg)
-                _send_ntfy(msg, 'Vault Transit Recovered', 'white_check_mark')
-            else:
-                print('No pending-vault DEKs to migrate.')
-                _send_ntfy(
-                    'Vault Transit is back online. No pending DEKs needed migration.',
-                    'Vault Transit Recovered',
-                    'white_check_mark',
-                )
+        from pymongo import MongoClient
+        mongo_conn = os.environ.get('MONGODB_CONNECTION')
+        if not mongo_conn:
+            print('ERROR: MONGODB_CONNECTION not set for Vault recovery migration.')
+            return
+
+        client = MongoClient(mongo_conn, serverSelectionTimeoutMS=5000)
+        db = client['echowithin_db']
+
+        from security import migrate_pending_vault_deks
+        counts = migrate_pending_vault_deks(db=db)
+        client.close()
+
+        if counts:
+            summary = ', '.join(f'{k}: {v}' for k, v in counts.items())
+            msg = f'Vault recovered. Migrated DEKs: {summary}'
+            print(msg)
+            _send_ntfy(msg, 'Vault Transit Recovered', 'white_check_mark')
+        else:
+            print('No pending-vault DEKs to migrate.')
+            _send_ntfy(
+                'Vault Transit is back online. No pending DEKs needed migration.',
+                'Vault Transit Recovered',
+                'white_check_mark',
+            )
     except Exception as e:
         print(f'Error during recovery migration: {e}')
 

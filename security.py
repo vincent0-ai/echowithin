@@ -1,3 +1,4 @@
+import os
 import base64
 import hashlib
 import datetime
@@ -25,9 +26,23 @@ from key_management import (
     is_vault_healthy, mark_vault_down, mark_vault_up, check_vault_health,
 )
 import database
+import logging
 from cachetools import TTLCache
 
+_logger = logging.getLogger('security')
 _APP = None
+
+def _log_info(msg, *args, **kwargs):
+    if _APP is not None and getattr(_APP, 'logger', None):
+        _APP.logger.info(msg, *args, **kwargs)
+    else:
+        _logger.info(msg, *args, **kwargs)
+
+def _log_error(msg, *args, **kwargs):
+    if _APP is not None and getattr(_APP, 'logger', None):
+        _APP.logger.error(msg, *args, **kwargs)
+    else:
+        _logger.error(msg, *args, **kwargs)
 
 # Per-IP in-memory rate-limit fallback store: key -> (window_start, count)
 _RATE_LIMIT_LOCK = threading.Lock()
@@ -1326,7 +1341,11 @@ _KEK_CACHE = {}  # module-level cache: 'instance' (primary KEK), 'legacy' (SECRE
 
 def _secret_bytes() -> bytes:
     """The Flask SECRET_KEY as bytes (session/CSRF signing + transition KEK)."""
-    secret = _get_app().config["SECRET_KEY"]
+    global _APP
+    if _APP is not None and getattr(_APP, 'config', None) and "SECRET_KEY" in _APP.config:
+        secret = _APP.config["SECRET_KEY"]
+    else:
+        secret = os.environ.get('SECRET', '')
     return secret.encode('utf-8') if isinstance(secret, str) else secret
 
 
@@ -2101,7 +2120,7 @@ def create_app_token(user_id, token=None):
 # Vault Transit recovery: migrate pending-vault DEKs
 # ---------------------------------------------------------------------------
 
-def migrate_pending_vault_deks():
+def migrate_pending_vault_deks(db=None):
     """Re-wrap all 'pending-vault:' DEKs under Vault Transit.
 
     Called by the scheduler once Vault health is restored. Scans all collections
@@ -2113,76 +2132,77 @@ def migrate_pending_vault_deks():
     if not transit_enabled():
         return {}
 
-    app = _get_app()
     counts = {}
+
+    users_coll = db['users'] if db is not None else getattr(database, 'users_conf', None)
+    dm_coll = db['dm_permissions'] if db is not None else getattr(database, 'dm_permissions_conf', None)
+    bonds_coll = db['bonds'] if db is not None else getattr(database, 'bonds_conf', None)
+    forms_coll = db['forms'] if db is not None else getattr(database, 'forms_conf', None)
+    games_coll = db['game_lobbies'] if db is not None else getattr(database, 'game_lobbies_conf', None)
+    auth_coll = db['auth'] if db is not None else getattr(database, 'auth_conf', None)
 
     # --- Users ---
     _migrate_collection(
-        database.users_conf,
+        users_coll,
         'encryption_key_enc',
         'users',
         counts,
-        app,
     )
 
     # --- DM conversations ---
     _migrate_collection(
-        database.dm_permissions_conf,
+        dm_coll,
         'conversation_key_enc',
         'conversations',
         counts,
-        app,
     )
 
     # --- Bonds ---
     _migrate_collection(
-        getattr(database, 'bonds_conf', None),
+        bonds_coll,
         'bond_key_enc',
         'bonds',
         counts,
-        app,
     )
 
     # --- Forms ---
     _migrate_collection(
-        getattr(database, 'forms_conf', None),
+        forms_coll,
         'form_key_enc',
         'forms',
         counts,
-        app,
     )
 
     # --- Game lobbies ---
     _migrate_collection(
-        getattr(database, 'game_lobbies_conf', None),
+        games_coll,
         'game_key_enc',
         'games',
         counts,
-        app,
     )
 
     # --- Media key (auth collection) ---
-    if getattr(database, 'auth_conf', None) is not None:
+    if auth_coll is not None:
         try:
-            doc = database.auth_conf.find_one({'type': 'media_encryption_key'})
+            doc = auth_coll.find_one({'type': 'media_encryption_key'})
             enc = doc.get('encryption_key_enc', '') if doc else ''
             if isinstance(enc, str) and enc.startswith(PENDING_VAULT_PREFIX):
                 fernet_token = enc[len(PENDING_VAULT_PREFIX):].encode('utf-8')
                 dek_raw = _get_kek().decrypt(fernet_token)
                 new_ct = transit_encrypt(dek_raw)
-                database.auth_conf.update_one(
+                auth_coll.update_one(
                     {'type': 'media_encryption_key'},
                     {'$set': {'encryption_key_enc': new_ct}},
                 )
                 counts['media_key'] = 1
-                app.logger.info('Migrated media encryption key from pending-vault to Transit.')
+                _log_info('Migrated media encryption key from pending-vault to Transit.')
         except Exception as e:
-            app.logger.error(f'Failed to migrate media encryption key: {e}')
+            _log_error(f'Failed to migrate media encryption key: {e}')
 
     return counts
 
 
-def _migrate_collection(collection, field, label, counts, app):
+def _migrate_collection(collection, field, label, counts, app=None):
     """Re-wrap pending-vault DEKs in a single collection."""
     if collection is None:
         return
@@ -2207,9 +2227,9 @@ def _migrate_collection(collection, field, label, counts, app):
                 )
                 migrated += 1
             except Exception as e:
-                app.logger.error(f'Failed to migrate {label} doc {doc["_id"]}: {e}')
+                _log_error(f'Failed to migrate {label} doc {doc["_id"]}: {e}')
     except Exception as e:
-        app.logger.error(f'Failed to scan {label} for pending-vault DEKs: {e}')
+        _log_error(f'Failed to scan {label} for pending-vault DEKs: {e}')
     if migrated:
         counts[label] = migrated
-        app.logger.info(f'Migrated {migrated} {label} DEK(s) from pending-vault to Transit.')
+        _log_info(f'Migrated {migrated} {label} DEK(s) from pending-vault to Transit.')

@@ -28,8 +28,9 @@ class TestCalendarReminders:
         from scripts.calendar_reminders import run_calendar_reminders
 
         now_utc = datetime.datetime.now(datetime.timezone.utc)
-        today = now_utc.date()
-        target_event_time = (now_utc + datetime.timedelta(minutes=30)).strftime("%H:%M")
+        target_event_dt = now_utc + datetime.timedelta(minutes=30)
+        target_event_date = target_event_dt.date()
+        target_event_time = target_event_dt.strftime("%H:%M")
 
         bond_id = ObjectId()
         user1_id = ObjectId()
@@ -46,7 +47,7 @@ class TestCalendarReminders:
             '_id': ObjectId(),
             'bond_id': bond_id,
             'title': 'Dinner Date',
-            'start_date': today.isoformat(),
+            'start_date': target_event_date.isoformat(),
             'time': target_event_time,
             'recurrence': 'none',
             'reminder_offset': 60,  # 1 hour before (target is 30 mins from now, so window is active)

@@ -4,7 +4,12 @@ warnings.filterwarnings("ignore", message=r".*pkg_resources is deprecated as an 
 
 try:
     from gevent import monkey
-    monkey.patch_all()
+    if not getattr(monkey, 'is_module_patched', lambda _: False)('socket'):
+        import sys
+        if 'ssl' in sys.modules or 'urllib3' in sys.modules:
+            monkey.patch_all(ssl=False)
+        else:
+            monkey.patch_all()
 except ImportError:
     pass
 

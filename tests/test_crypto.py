@@ -869,7 +869,45 @@ class TestVaultTokenLifecycle:
         assert status['renewable'] is True
         assert status['policies'] == ['echowithin-app']
 
+class TestVaultRecoveryMigration:
+    """Vault Transit recovery migration tests for pending-vault DEKs."""
 
+    def test_migrate_pending_vault_deks_with_mock_db(self, monkeypatch):
+        import security
+        from unittest.mock import MagicMock
+        from bson.objectid import ObjectId
 
+        monkeypatch.setenv('VAULT_TRANSIT_KEY', 'echowithin-dek')
+        monkeypatch.setattr(security, 'transit_enabled', lambda: True)
+        monkeypatch.setattr(security, 'transit_encrypt', lambda raw: f'vault:v1:re-wrapped-{raw.hex()[:8]}')
 
+        # Create a real Fernet token under the test KEK with pending-vault: prefix
+        kek = security._get_kek()
+        test_dek = b'x' * 32
+        pending_token = f'pending-vault:{kek.encrypt(test_dek).decode("utf-8")}'
+
+        doc = {'_id': ObjectId(), 'encryption_key_enc': pending_token}
+        users_coll = MagicMock()
+        users_coll.find.return_value = [doc]
+
+        mock_db = {
+            'users': users_coll,
+            'dm_permissions': MagicMock(find=MagicMock(return_value=[])),
+            'bonds': MagicMock(find=MagicMock(return_value=[])),
+            'forms': MagicMock(find=MagicMock(return_value=[])),
+            'game_lobbies': MagicMock(find=MagicMock(return_value=[])),
+            'auth': MagicMock(find_one=MagicMock(return_value=None)),
+        }
+
+        counts = security.migrate_pending_vault_deks(db=mock_db)
+        assert counts.get('users') == 1
+        users_coll.update_one.assert_called_once()
+        args, kwargs = users_coll.update_one.call_args
+        assert args[0] == {'_id': doc['_id']}
+        assert args[1]['$set']['encryption_key_enc'].startswith('vault:v1:re-wrapped-')
+
+    def test_migrate_pending_vault_deks_when_transit_disabled(self, monkeypatch):
+        import security
+        monkeypatch.setattr(security, 'transit_enabled', lambda: False)
+        assert security.migrate_pending_vault_deks(db={}) == {}
 

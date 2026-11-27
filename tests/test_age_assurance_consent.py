@@ -31,11 +31,14 @@ class TestPrivacyNotice:
         body = res.get_data(as_text=True)
         assert 'cookie-consent-banner' in body
 
-    def test_register_form_has_age_fields(self, client):
+    def test_register_form_has_age_attestation(self, client):
         res = client.get('/register')
         body = res.get_data(as_text=True)
-        assert 'date_of_birth' in body
-        assert 'minor-consent-section' in body
+        assert 'date_of_birth' not in body
+        assert 'minor-consent-section' not in body
+        assert 'guardian_email' not in body
+        assert '18 or older' in body
+        assert '/terms' in body
         assert '/privacy' in body
 
 
@@ -84,64 +87,37 @@ class TestAgeHelpers:
         assert _parse_dob(future) is None
 
 
-class TestRegistrationAgeGating:
+class TestRegistrationAttestation:
     def _base(self):
-        return {'username': 'alice', 'email': 'alice@example.com', 'password': 'secret1', 'agree_terms': '1'}
+        return {'username': 'alice', 'email': 'alice@example.com', 'password': 'secret1'}
 
-    def test_missing_terms_blocked(self, app, client, monkeypatch):
+    def test_attestation_creates_account(self, app, client, monkeypatch):
         import main as m
+        inserted = {}
         monkeypatch.setattr(m.users_conf, 'find_one', lambda *a, **k: None)
-        data = self._base()
-        data.pop('agree_terms')
-        res = client.post('/register', data=data)
-        assert res.status_code in (200, 302)
+        monkeypatch.setattr(m.users_conf, 'insert_one', lambda doc: inserted.update(doc) or mock.MagicMock())
+        monkeypatch.setattr(m.auth_conf, 'update_one', lambda *a, **k: mock.MagicMock())
+        monkeypatch.setattr(m, 'send_code', lambda *a, **k: None)
 
-    def test_missing_dob_blocked(self, app, client, monkeypatch):
-        import main as m
-        monkeypatch.setattr(m.users_conf, 'find_one', lambda *a, **k: None)
         res = client.post('/register', data=self._base())
         assert res.status_code in (200, 302)
+        assert inserted.get('age_attested') is True
+        assert inserted.get('terms_accepted_at') is not None
+        assert 'date_of_birth' not in inserted
+        assert 'guardian_email' not in inserted
 
-    def test_under_13_blocked(self, app, client, monkeypatch):
+    def test_no_parental_consent_email_sent(self, app, client, monkeypatch):
         import main as m
+        sent = []
         monkeypatch.setattr(m.users_conf, 'find_one', lambda *a, **k: None)
-        data = self._base()
-        data['date_of_birth'] = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=365 * 10)).isoformat()
-        res = client.post('/register', data=data)
-        assert res.status_code in (200, 302)
-
-    def test_minor_without_guardian_blocked(self, app, client, monkeypatch):
-        import main as m
-        monkeypatch.setattr(m.users_conf, 'find_one', lambda *a, **k: None)
-        data = self._base()
-        data['date_of_birth'] = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=365 * 15)).isoformat()
-        res = client.post('/register', data=data)
-        assert res.status_code in (200, 302)
-
-    def test_minor_with_guardian_sends_consent(self, app, client, monkeypatch):
-        import main as m
-        from bson.objectid import ObjectId
-        minor_email = 'minor@example.com'
-
-        def _find_one(query, *a, **k):
-            if isinstance(query, dict) and query.get('email') == minor_email:
-                return {'_id': ObjectId('507f1f77bcf86cd799439011'), 'email': minor_email, 'username': 'minoruser'}
-            return None
-
-        sent = {}
-        monkeypatch.setattr(m.users_conf, 'find_one', _find_one)
         monkeypatch.setattr(m.users_conf, 'insert_one', lambda doc: mock.MagicMock())
         monkeypatch.setattr(m.auth_conf, 'update_one', lambda *a, **k: mock.MagicMock())
         monkeypatch.setattr(m, 'send_code', lambda *a, **k: None)
-        monkeypatch.setattr(m, 'send_parental_consent_email', lambda gemail, uname, token: sent.update({'gemail': gemail, 'token': token}) or True)
+        monkeypatch.setattr(m, 'send_parental_consent_email', lambda *a, **k: sent.append(a))
 
-        data = {'username': 'minoruser', 'email': minor_email, 'password': 'secret1', 'agree_terms': '1',
-                'date_of_birth': (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=365 * 15)).isoformat(),
-                'guardian_email': 'guardian@example.com', 'parental_consent': '1'}
-        res = client.post('/register', data=data)
+        res = client.post('/register', data=self._base())
         assert res.status_code in (200, 302)
-        assert sent.get('gemail') == 'guardian@example.com'
-        assert sent.get('token')
+        assert sent == []
 
 
 class TestAgeConfirmationGate:

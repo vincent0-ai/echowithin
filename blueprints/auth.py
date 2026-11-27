@@ -222,33 +222,10 @@ def register():
             flash("Username must be at least 2 characters and password at least 6 characters.", "danger")
             return redirect(url_for('auth.register', next=next_url) if next_url else url_for('auth.register'))
 
-        # Age assurance & consent (Kenya DPA s.33; Children Act 2022)
-        if not request.form.get("agree_terms"):
-            flash("Please accept the Terms of Service and Privacy Notice.", "danger")
-            return redirect(url_for('auth.register', next=next_url) if next_url else url_for('auth.register'))
-
-        dob = _parse_dob(request.form.get("date_of_birth", ""))
-        if not dob:
-            flash("Please provide a valid date of birth.", "danger")
-            return redirect(url_for('auth.register', next=next_url) if next_url else url_for('auth.register'))
-
-        age = _compute_age(dob)
-        if age < MIN_AGE:
-            flash(f"You must be at least {MIN_AGE} years old to use EchoWithin.", "danger")
-            return redirect(url_for('auth.register', next=next_url) if next_url else url_for('auth.register'))
-
-        is_minor = age < 18
-        guardian_email = request.form.get("guardian_email", "").strip().lower()
-        if is_minor and (not guardian_email or "@" not in guardian_email or guardian_email == email.lower() or not request.form.get("parental_consent")):
-            flash("Users under 18 need a parent or guardian to consent.", "danger")
-            return redirect(url_for('auth.register', next=next_url) if next_url else url_for('auth.register'))
-
-        age_fields = {
-            "date_of_birth": _dob_to_utc(dob),
-            "is_minor": is_minor,
-            "guardian_email": guardian_email if is_minor else None,
-            "parental_consent_status": 'pending' if is_minor else 'not_required',
-            "age_assurance_pending": False,
+        # Self-attestation: submitting the form accepts the terms and confirms 18+.
+        attestation_fields = {
+            "age_attested": True,
+            "terms_accepted_at": datetime.datetime.now(datetime.timezone.utc),
         }
 
         is_guest_session = _user_is_guest(current_user)
@@ -274,7 +251,7 @@ def register():
                     "password": hashed_password,
                     "is_confirmed": False,
                     "guest_expires_at": datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=24),
-                    **age_fields
+                    **attestation_fields
                 }}
             )
         else:
@@ -286,7 +263,7 @@ def register():
                 "is_confirmed": False,
                 "join_date": datetime.datetime.now(datetime.timezone.utc),
                 "notification_preference": 'weekly',
-                **age_fields,
+                **attestation_fields,
                 **envelope_keys
             })
 
@@ -295,11 +272,6 @@ def register():
         code_expiry = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=24)
         m.auth_conf.update_one({'email': email}, {'$set': {'hashed_code': hashed, 'code_expiry': code_expiry, 'attempt_count': 0}}, upsert=True)
         m.send_code(email, gen_code)
-
-        if is_minor:
-            user_doc = m.users_conf.find_one({"email": email})
-            if user_doc:
-                _send_guardian_consent(user_doc, guardian_email)
 
         flash("Confirmation code sent to your email. Please verify to activate your account.", "info")
         return redirect(url_for('auth.confirm', email=email, next=next_url) if next_url else url_for('auth.confirm', email=email))

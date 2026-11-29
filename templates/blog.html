@@ -192,7 +192,7 @@
     </div>
     {% endif %}
 
-    {% from '_macros.html' import render_post_item %}
+    {% from '_macros.html' import render_post_item, render_pagination %}
 
     {% if query %}
     <div class="posts-section" id="search-results" style="scroll-margin-top: 20px;">
@@ -222,37 +222,7 @@
         {% endif %}
     </div>
 
-    {% if total_pages > 1 %}
-    <nav class="pagination-nav">
-        <ul class="pagination">
-            {% if page > 1 %}
-            <li class="page-item"><a class="page-link"
-                    href="{{ url_for('blog.blog', page=page-1, query=query) }}">Previous</a></li>
-            {% endif %}
-
-            {% set max_visible = [8, page + 1] | max %}
-            {% for p in range(1, [max_visible + 1, total_pages + 1] | min) %}
-            <li class="page-item {% if p == page %}active{% endif %}">
-                <a class="page-link" href="{{ url_for('blog.blog', page=p, query=query) }}">{{ p }}</a>
-            </li>
-            {% endfor %}
-
-            {% if max_visible < total_pages - 1 %} <li class="page-item disabled"><span class="page-link">...</span>
-                </li>
-                {% endif %}
-
-                {% if max_visible < total_pages %} <li class="page-item {% if total_pages == page %}active{% endif %}">
-                    <a class="page-link" href="{{ url_for('blog.blog', page=total_pages, query=query) }}">{{ total_pages
-                        }}</a>
-                    </li>
-                    {% endif %}
-
-                    {% if page < total_pages %} <li class="page-item"><a class="page-link"
-                            href="{{ url_for('blog.blog', page=page+1, query=query) }}">Next</a></li>
-                        {% endif %}
-        </ul>
-    </nav>
-    {% endif %}
+    {{ render_pagination(page, total_pages, pagination_pages, 'blog.blog', {'query': query}, 'Search result pages') }}
     {% else %}
     <!-- Default Blog Page View with Tabs -->
     <div class="tab-container">
@@ -286,10 +256,7 @@
             {% else %}
             <p>No posts found. {% if current_user.is_authenticated %}Why not create the first one?{% endif %}</p>
             {% endif %}
-            <div id="feed-loader" style="text-align:center; padding:1.5rem; display:none;">
-                <i class="fas fa-spinner fa-spin"></i>
-            </div>
-            <div id="feed-sentinel" aria-hidden="true"></div>
+            {{ render_pagination(page, total_pages, pagination_pages, 'blog.blog', {'tab': feed_tab}, 'Blog feed pages') }}
         </div>
 
         <div id="active-posts" class="tab-content">
@@ -437,64 +404,6 @@
                 }
             });
         });
-
-        // --- Infinite scroll for the Trending / For You feed ---
-        (function initFeedInfiniteScroll() {
-            const feed = document.getElementById('latest-posts');
-            const sentinel = document.getElementById('feed-sentinel');
-            const loader = document.getElementById('feed-loader');
-            if (!feed || !sentinel || !loader || !('IntersectionObserver' in window)) return;
-            if (!feed.querySelector('.post-item')) {
-                loader.style.display = 'none';
-                return;
-            }
-
-            const feedTab = '{{ feed_tab or "trending" }}';
-            const renderedIds = new Set();
-            function collectIds() {
-                feed.querySelectorAll('.auto-view-post').forEach(function (el) {
-                    if (el.dataset.postId) renderedIds.add(el.dataset.postId);
-                });
-            }
-            collectIds();
-
-            let loading = false;
-            let exhausted = false;
-            const observer = new IntersectionObserver(function (entries) {
-                entries.forEach(function (entry) {
-                    if (entry.isIntersecting) loadMore();
-                });
-            }, { rootMargin: '600px 0px' });
-            observer.observe(sentinel);
-
-            function loadMore() {
-                if (loading || exhausted) return;
-                loading = true;
-                loader.style.display = 'block';
-                const params = new URLSearchParams({
-                    tab: feedTab,
-                    limit: '10',
-                    exclude: Array.from(renderedIds).join(',')
-                });
-                fetch('{{ url_for("blog.api_blog_feed") }}?' + params.toString())
-                    .then(function (r) { return r.ok ? r.text() : ''; })
-                    .then(function (html) {
-                        if (!html || !html.trim()) {
-                            exhausted = true;
-                            observer.disconnect();
-                            return;
-                        }
-                        loader.insertAdjacentHTML('beforebegin', html);
-                        collectIds();
-                        if (window.observeAutoView) window.observeAutoView(feed);
-                    })
-                    .catch(function () { })
-                    .finally(function () {
-                        loading = false;
-                        loader.style.display = 'none';
-                    });
-            }
-        })();
 
         // --- Back to top: appears after the feed scrolls; ring shows read progress ---
         (function initFeedTopButton() {

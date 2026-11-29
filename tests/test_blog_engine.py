@@ -151,20 +151,11 @@ class TestBlogEndpointsAccess:
         assert b'Trending' in res_latest.data
         assert b'Latest</a>' not in res_latest.data
 
-    def test_blog_feed_batch_endpoint(self, client):
-        res = client.get('/api/blog/feed?tab=trending&limit=5')
-        assert res.status_code == 200
-        assert res.mimetype == 'text/html'
-
     def test_blog_feed_has_back_to_top_and_no_sticky_nav(self, client):
         res = client.get('/blog')
         assert res.status_code == 200
         assert b'feed-top-btn' in res.data
         assert b'navbar-sticky' not in res.data
-
-    def test_blog_feed_batch_endpoint_rejects_bad_params(self, client):
-        res = client.get('/api/blog/feed?tab=nonsense&limit=abc&exclude=, ,')
-        assert res.status_code == 200
 
 
 class TestBlogAlgorithmAndDiversity:
@@ -286,431 +277,335 @@ class TestBlogAlgorithmAndDiversity:
         assert len(diverse) == 5
 
 
-    def test_weighted_rotation_sample_stable_with_same_seed(self):
-        import random
-        from blueprints.blog import _weighted_rotation_sample
-        posts = [{'_id': str(i), 'author_id': f'A{i}', '_feed_score': float(i)} for i in range(12)]
+    def test_pagination_window_first_page(self):
+        from blueprints.blog import _pagination_window
+        assert _pagination_window(1, 10) == [1, 2, None, 10]
 
-        r1 = _weighted_rotation_sample(posts, 10, random.Random(42))
-        r2 = _weighted_rotation_sample(posts, 10, random.Random(42))
+    def test_pagination_window_middle_page(self):
+        from blueprints.blog import _pagination_window
+        assert _pagination_window(5, 10) == [1, None, 4, 5, 6, None, 10]
 
-        assert [p['_id'] for p in r1] == [p['_id'] for p in r2]
-        assert len(r1) == 10
-        assert len({p['_id'] for p in r1}) == 10
+    def test_pagination_window_last_page(self):
+        from blueprints.blog import _pagination_window
+        assert _pagination_window(10, 10) == [1, None, 9, 10]
 
-    def test_weighted_rotation_sample_has_no_fixed_head(self):
-        import random
-        from blueprints.blog import _weighted_rotation_sample
-        # Highest-scored post is not permanently anchored at position 0.
-        posts = [{'_id': str(i), 'author_id': f'A{i}', '_feed_score': 10.0 - i} for i in range(8)]
+    def test_pagination_window_single_page(self):
+        from blueprints.blog import _pagination_window
+        assert _pagination_window(1, 1) == []
 
-        first_positions = {
-            _weighted_rotation_sample(posts, 6, random.Random(seed))[0]['_id']
-            for seed in range(40)
-        }
-
-        assert len(first_positions) > 1
-
-    def test_weighted_rotation_sample_varies_across_seeds(self):
-        import random
-        from blueprints.blog import _weighted_rotation_sample
-        posts = [{'_id': str(i), 'author_id': f'A{i}', '_feed_score': 10.0 - i} for i in range(12)]
-
-        orderings = {
-            tuple(p['_id'] for p in _weighted_rotation_sample(posts, 10, random.Random(seed)))
-            for seed in range(30)
-        }
-
-        # A single frozen ordering would defeat discovery; sampling must vary per request
-        assert len(orderings) > 1
-
-    def test_weighted_rotation_sample_small_pool_returns_all(self):
-        import random
-        from blueprints.blog import _weighted_rotation_sample
-        posts = [{'_id': str(i), 'author_id': f'A{i}', '_feed_score': float(i)} for i in range(4)]
-
-        result = _weighted_rotation_sample(posts, 10, random.Random(1))
-        assert {p['_id'] for p in result} == {str(i) for i in range(4)}
-
-    def test_recently_viewed_post_ids(self):
-        from blueprints.blog import _get_recently_viewed_post_ids
-        import datetime as dt
-        user_id = ObjectId('507f1f77bcf86cd799439011')
-        viewed_id = ObjectId('507f1f77bcf86cd799439022')
-        user = MagicMock(is_authenticated=True, id=str(user_id))
-        db = MagicMock()
-        db.user_post_views_conf.find.return_value = [{'post_id': viewed_id}]
-
-        now = dt.datetime.now(dt.timezone.utc)
-        ids = _get_recently_viewed_post_ids(db, user, now)
-
-        assert str(viewed_id) in ids
-        query = db.user_post_views_conf.find.call_args[0][0]
-        assert query['user_id'] == user_id
-        assert 'last_viewed' in query
-
-    def test_recently_viewed_post_ids_anon(self):
-        from blueprints.blog import _get_recently_viewed_post_ids
-        import datetime as dt
-        assert _get_recently_viewed_post_ids(MagicMock(), None, dt.datetime.now(dt.timezone.utc)) == set()
-
-    def test_visitor_viewed_post_ids_uses_visitor_cookie(self, app):
-        from blueprints.blog import _get_visitor_viewed_post_ids
-        import main as m
-
+    def test_feed_sort_key_orders_by_score_then_time_then_id(self):
+        from blueprints.blog import _feed_sort_key
         now = datetime.datetime.now(datetime.timezone.utc)
-        post_id = ObjectId('507f1f77bcf86cd799439055')
-        db = MagicMock()
-        db.logs_conf.find.return_value = [{'post_id': post_id}]
+        older = {'_id': ObjectId('507f1f77bcf86cd799439011'), 'timestamp': now - datetime.timedelta(hours=2), '_feed_score': 1.0}
+        newer = {'_id': ObjectId('507f1f77bcf86cd799439012'), 'timestamp': now, '_feed_score': 1.0}
+        lower = {'_id': ObjectId('507f1f77bcf86cd799439013'), 'timestamp': now, '_feed_score': 0.5}
 
-        with app.test_request_context('/', headers={'X-Visitor-ID': 'visitor-abc'}):
-            ids = _get_visitor_viewed_post_ids(db, [post_id], now, 720)
+        assert sorted([older, lower, newer], key=_feed_sort_key) == [newer, older, lower]
 
-        assert str(post_id) in ids
-        query = db.logs_conf.find.call_args[0][0]
-        assert query['user_identifier'] == 'visitor:visitor-abc'
-        assert query['type'] == 'post_view'
-        assert query['timestamp']['$gte'] <= now
 
-    def test_visitor_viewed_post_ids_without_identity(self, app):
-        from blueprints.blog import _get_visitor_viewed_post_ids
-        import datetime as dt
-        db = MagicMock()
-        with app.test_request_context('/'):
-            assert _get_visitor_viewed_post_ids(db, [ObjectId()], dt.datetime.now(dt.timezone.utc), 720) == set()
+class _FeedCursor:
+    def __init__(self, docs):
+        self._docs = list(docs)
 
-    def test_inject_comment_counts_sets_live_counts(self):
-        from blueprints.blog import _inject_comment_counts
-        db = MagicMock()
-        db.comments_conf.aggregate.return_value = [
-            {'_id': 'post-a', 'count': 4},
-            {'_id': 'post-b', 'count': 2},
-        ]
-        posts = [
-            {'slug': 'post-a', 'comment_count': 0},
-            {'slug': 'post-b', 'comment_count': 0},
-            {'slug': 'post-c', 'comment_count': 9},
-        ]
+    def sort(self, *args, **kwargs):
+        return self
 
-        _inject_comment_counts(db, posts)
+    def skip(self, count):
+        self._docs = self._docs[count:]
+        return self
 
-        assert posts[0]['comment_count'] == 4
-        assert posts[1]['comment_count'] == 2
-        assert posts[2]['comment_count'] == 0
+    def limit(self, count):
+        self._docs = self._docs[:count]
+        return self
 
-    def test_inject_comment_counts_aggregate_failure_keeps_stored(self):
-        from blueprints.blog import _inject_comment_counts
-        db = MagicMock()
-        db.comments_conf.aggregate.side_effect = RuntimeError('boom')
-        posts = [{'slug': 'post-a', 'comment_count': 3}]
+    def __iter__(self):
+        return iter(self._docs)
 
-        _inject_comment_counts(db, posts)
 
-        assert posts[0]['comment_count'] == 3
+def _feed_posts(count, now=None):
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    posts = []
+    for i in range(count):
+        posts.append({
+            '_id': ObjectId(f'507f1f77bcf86cd79943{i:04d}'[:24]),
+            'slug': f'post-{i}',
+            'title': f'Post {i}',
+            'content': f'Body {i}',
+            'author': f'author{i}',
+            'author_id': ObjectId(f'507f1f77bcf86cd79944{i:04d}'[:24]),
+            'timestamp': now - datetime.timedelta(hours=i),
+            'likes_count': 0,
+            'comment_count': 0,
+            'share_count': 0,
+            'view_count': 0,
+            'tags': [],
+            'is_pinned': False,
+            'status': 'published',
+            'reactions': {},
+            'image_url': None,
+            'image_urls': [],
+            'video_url': None,
+        })
+    return posts
 
-    def test_feed_pool_shared_across_users_and_feeds(self, app, monkeypatch):
+
+def _install_feed_mocks(monkeypatch, pinned=None, recent=None, engaged=None, archive=None):
+    import main as m
+    from cachetools import TTLCache
+
+    pinned = pinned or []
+    recent = recent or []
+    engaged = engaged or []
+    archive = archive or []
+
+    def fake_find(query=None, projection=None, *args, **kwargs):
+        query = query or {}
+        if query.get('is_pinned') is True:
+            return _FeedCursor(pinned)
+        timestamp_filter = query.get('timestamp')
+        if isinstance(timestamp_filter, dict) and '$lt' in timestamp_filter:
+            return _FeedCursor(archive)
+        if isinstance(timestamp_filter, dict) and '$gte' in timestamp_filter:
+            return _FeedCursor(engaged)
+        return _FeedCursor(recent)
+
+    def fake_prepare(posts):
+        for post in posts:
+            post['url'] = '/blog/post/' + post.get('slug', '')
+            post.setdefault('comment_count', 0)
+        return posts
+
+    monkeypatch.setattr(m, 'posts_conf', MagicMock(find=fake_find))
+    monkeypatch.setattr(m, 'comments_conf', MagicMock())
+    monkeypatch.setattr(m, 'prepare_posts', fake_prepare)
+    monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
+
+
+class TestBlogFeedPagination:
+    def test_feed_splits_into_stable_pages(self, app, monkeypatch):
         import blueprints.blog as blog
-        import main as m
-        from cachetools import TTLCache
 
         now = datetime.datetime.now(datetime.timezone.utc)
-        posts = [
-            {
-                '_id': ObjectId(f'507f1f77bcf86cd79943905{i}'),
-                'slug': f'post-{i}', 'title': f'Post {i}', 'content': 'body',
-                'author': f'author{i}', 'author_id': ObjectId(f'507f1f77bcf86cd7994390{i:02d}'[:24]),
-                'timestamp': now - datetime.timedelta(hours=1),
-                'likes_count': 2, 'comment_count': 0, 'share_count': 0, 'view_count': 0,
-                'tags': [], 'is_pinned': False,
-            }
-            for i in range(4)
-        ]
-
-        class _Cursor:
-            def __init__(self, docs): self._docs = list(docs)
-            def sort(self, *a, **k): return self
-            def limit(self, n): self._docs = self._docs[:n]; return self
-            def __iter__(self): return iter(self._docs)
-
-        def fake_find(query=None, projection=None, *a, **k):
-            query = query or {}
-            if query.get('is_pinned') is True or 'likes_count' in query:
-                return _Cursor([])
-            return _Cursor(posts)
-
-        find_mock = MagicMock(side_effect=fake_find)
-        monkeypatch.setattr(m, 'posts_conf', MagicMock(find=find_mock))
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'user_post_views_conf', MagicMock(find=lambda *a, **k: []))
-        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
-        monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
-
-        user_a = MagicMock(is_authenticated=True, id=str(ObjectId('507f1f77bcf86cd799439091')))
-        user_b = MagicMock(is_authenticated=True, id=str(ObjectId('507f1f77bcf86cd799439092')))
-        with app.app_context():
-            blog.get_latest_posts_feed(feed_type='trending', user=user_a, limit=3)
-            pool_first = m.blog_feed_cache.get('feedpool_base')
-            assert pool_first is not None
-            blog.get_latest_posts_feed(feed_type='for_you', user=user_b, limit=3)
-
-        # The second request (different user + feed) reused the same cached pool
-        assert m.blog_feed_cache.get('feedpool_base') is pool_first
-
-    def test_viewed_pinned_post_drops_for_anonymous_visitor(self, app, monkeypatch):
-        import blueprints.blog as blog
-        import main as m
-        from cachetools import TTLCache
-
-        now = datetime.datetime.now(datetime.timezone.utc)
-        pinned = {
-            '_id': ObjectId('507f1f77bcf86cd799439077'),
-            'slug': 'pinned-post', 'title': 'Pinned', 'content': 'body',
-            'author': 'alice', 'author_id': ObjectId('507f1f77bcf86cd799439012'),
-            'timestamp': now, 'likes_count': 1, 'comment_count': 0, 'share_count': 0,
-            'view_count': 0, 'tags': [], 'is_pinned': True,
-        }
-        normal = {
-            '_id': ObjectId('507f1f77bcf86cd799439078'),
-            'slug': 'normal-post', 'title': 'Normal', 'content': 'body',
-            'author': 'bob', 'author_id': ObjectId('507f1f77bcf86cd799439022'),
-            'timestamp': now, 'likes_count': 1, 'comment_count': 0, 'share_count': 0,
-            'view_count': 0, 'tags': [], 'is_pinned': False,
-        }
-
-        class _Cursor:
-            def __init__(self, docs): self._docs = list(docs)
-            def sort(self, *a, **k): return self
-            def limit(self, n): self._docs = self._docs[:n]; return self
-            def __iter__(self): return iter(self._docs)
-
-        def fake_find(query=None, projection=None, *a, **k):
-            query = query or {}
-            if query.get('is_pinned') is True:
-                return _Cursor([pinned])
-            if 'likes_count' in query:
-                return _Cursor([])
-            return _Cursor([normal])
-
-        logs = MagicMock()
-        logs.find.return_value = [{'post_id': pinned['_id']}]
-        monkeypatch.setattr(m, 'posts_conf', MagicMock(find=fake_find))
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'logs_conf', logs)
-        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
-        monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
-
-        with app.test_request_context('/', headers={'X-Visitor-ID': 'visitor-xyz'}):
-            result = blog.get_latest_posts_feed(feed_type='trending', user=None, limit=5)
-
-        ids = [str(p['_id']) for p in result]
-        assert str(pinned['_id']) not in ids
-        assert str(normal['_id']) in ids
-
-
-    def test_feed_limit_exclude_and_read_penalty(self, app, monkeypatch):
-        import blueprints.blog as blog
-        import main as m
-        from cachetools import TTLCache
-
-        now = datetime.datetime.now(datetime.timezone.utc)
-        user_oid = ObjectId('507f1f77bcf86cd799439011')
-        posts = [
-            {
-                '_id': ObjectId(f'507f1f77bcf86cd79943901{i}'),
-                'slug': f'post-{i}', 'title': f'Post {i}', 'content': 'body',
-                'author': f'author{i}', 'author_id': ObjectId(f'507f1f77bcf86cd7994390{i:02d}'[:24]),
-                'timestamp': now - datetime.timedelta(hours=1),
-                'likes_count': 2, 'comment_count': 0, 'share_count': 0, 'view_count': 0,
-                'tags': [], 'is_pinned': False,
-            }
-            for i in range(5)
-        ]
-
-        class _Cursor:
-            def __init__(self, docs): self._docs = list(docs)
-            def sort(self, *a, **k): return self
-            def limit(self, n): self._docs = self._docs[:n]; return self
-            def __iter__(self): return iter(self._docs)
-
-        def fake_find(query=None, projection=None, *a, **k):
-            query = query or {}
-            if query.get('is_pinned') is True or 'likes_count' in query:
-                return _Cursor([])
-            return _Cursor(posts)
-
-        captured = {}
-
-        def fake_sample(candidates, target, rng, max_per_author=2):
-            captured['scores'] = {str(p['_id']): p.get('_feed_score') for p in candidates}
-            return sorted(candidates, key=lambda x: x.get('_feed_score', 0), reverse=True)[:target]
-
-        monkeypatch.setattr(m, 'posts_conf', MagicMock(find=fake_find))
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'user_post_views_conf', MagicMock(
-            find=lambda *a, **k: [{'post_id': posts[0]['_id']}]
-        ))
-        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
-        monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
-        monkeypatch.setattr(blog, '_weighted_rotation_sample', fake_sample)
-
-        user = MagicMock(is_authenticated=True, id=str(user_oid))
-        with app.app_context():
-            result = blog.get_latest_posts_feed(feed_type='trending', user=user, limit=4, exclude_ids={str(posts[1]['_id'])})
-
-        ids = [str(p['_id']) for p in result]
-        assert len(result) == 4
-        assert str(posts[1]['_id']) not in ids
-        # Viewed post is down-weighted relative to an identical unviewed post
-        assert captured['scores'][str(posts[0]['_id'])] < captured['scores'][str(posts[2]['_id'])]
-
-    def test_viewed_pinned_post_drops_from_feed(self, app, monkeypatch):
-        import blueprints.blog as blog
-        import main as m
-        from cachetools import TTLCache
-
-        now = datetime.datetime.now(datetime.timezone.utc)
-        user_oid = ObjectId('507f1f77bcf86cd799439011')
-        pinned = {
-            '_id': ObjectId('507f1f77bcf86cd799439099'),
-            'slug': 'pinned-post', 'title': 'Pinned', 'content': 'body',
-            'author': 'alice', 'author_id': ObjectId('507f1f77bcf86cd799439012'),
-            'timestamp': now, 'likes_count': 1, 'comment_count': 0, 'share_count': 0,
-            'view_count': 0, 'tags': [], 'is_pinned': True,
-        }
-        normal = {
-            '_id': ObjectId('507f1f77bcf86cd799439021'),
-            'slug': 'normal-post', 'title': 'Normal', 'content': 'body',
-            'author': 'bob', 'author_id': ObjectId('507f1f77bcf86cd799439022'),
-            'timestamp': now, 'likes_count': 1, 'comment_count': 0, 'share_count': 0,
-            'view_count': 0, 'tags': [], 'is_pinned': False,
-        }
-
-        class _Cursor:
-            def __init__(self, docs): self._docs = list(docs)
-            def sort(self, *a, **k): return self
-            def limit(self, n): self._docs = self._docs[:n]; return self
-            def __iter__(self): return iter(self._docs)
-
-        def fake_find(query=None, projection=None, *a, **k):
-            query = query or {}
-            if query.get('is_pinned') is True:
-                return _Cursor([pinned])
-            if 'likes_count' in query:
-                return _Cursor([])
-            return _Cursor([normal])
-
-        monkeypatch.setattr(m, 'posts_conf', MagicMock(find=fake_find))
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'user_post_views_conf', MagicMock(
-            find=lambda *a, **k: [{'post_id': pinned['_id']}]
-        ))
-        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
-        monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
-
-        user = MagicMock(is_authenticated=True, id=str(user_oid))
-        with app.app_context():
-            result = blog.get_latest_posts_feed(feed_type='trending', user=user, limit=5)
-
-        ids = [str(p['_id']) for p in result]
-        assert str(pinned['_id']) not in ids
-        assert str(normal['_id']) in ids
-
-    def test_feed_guarantees_recent_posts(self, app, monkeypatch):
-        import blueprints.blog as blog
-        import main as m
-        from cachetools import TTLCache
-
-        now = datetime.datetime.now(datetime.timezone.utc)
-        fresh = {
-            '_id': ObjectId('507f1f77bcf86cd799439031'),
-            'slug': 'fresh-post', 'title': 'Fresh', 'content': 'body',
-            'author': 'carol', 'author_id': ObjectId('507f1f77bcf86cd799439032'),
-            'timestamp': now, 'likes_count': 0, 'comment_count': 0, 'share_count': 0,
-            'view_count': 0, 'tags': [], 'is_pinned': False,
-        }
-        old_posts = [
-            {
-                '_id': ObjectId(f'507f1f77bcf86cd7994391{i:02d}'),
-                'slug': f'old-{i}', 'title': f'Old {i}', 'content': 'body',
-                'author': f'author{i}', 'author_id': ObjectId(f'507f1f77bcf86cd7994392{i:02d}'),
-                'timestamp': now - datetime.timedelta(days=2),
-                'likes_count': 20, 'comment_count': 3, 'share_count': 1, 'view_count': 100,
-                'tags': [], 'is_pinned': False,
-            }
-            for i in range(10)
-        ]
-        all_posts = [fresh] + old_posts
-
-        class _Cursor:
-            def __init__(self, docs): self._docs = list(docs)
-            def sort(self, *a, **k): return self
-            def limit(self, n): self._docs = self._docs[:n]; return self
-            def __iter__(self): return iter(self._docs)
-
-        def fake_find(query=None, projection=None, *a, **k):
-            query = query or {}
-            if query.get('is_pinned') is True or 'likes_count' in query:
-                return _Cursor([])
-            return _Cursor(all_posts)
-
-        # Simulate a sampler that never selects the fresh, low-engagement post
-        monkeypatch.setattr(blog, '_weighted_rotation_sample', lambda cands, target, rng, max_per_author=2:
-                            [p for p in cands if str(p['_id']) != str(fresh['_id'])][:target])
-        monkeypatch.setattr(m, 'posts_conf', MagicMock(find=fake_find))
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
-        monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
+        posts = _feed_posts(30, now)
+        _install_feed_mocks(monkeypatch, recent=posts)
 
         with app.app_context():
-            result = blog.get_latest_posts_feed(feed_type='trending', user=None, limit=3)
+            posts1, page1, total_pages1, total1 = blog.get_blog_feed_page('trending', 1)
+            posts2, page2, total_pages2, total2 = blog.get_blog_feed_page('trending', 2)
 
-        assert str(fresh['_id']) in [str(p['_id']) for p in result]
-        assert len(result) == 3
+        assert (page1, page2) == (1, 2)
+        assert total_pages1 == total_pages2 == 3
+        assert total1 == total2 == 30
+        assert len(posts1) == 12
+        assert len(posts2) == 12
+        assert {str(p['_id']) for p in posts1}.isdisjoint({str(p['_id']) for p in posts2})
 
+    def test_last_page_is_partial(self, app, monkeypatch):
+        import blueprints.blog as blog
 
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+        with app.app_context():
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 3)
 
-    def test_blog_feed_batch_renders_posts(self, client, monkeypatch):
-        import main as m
-        from cachetools import TTLCache
+        assert page == 3
+        assert total_pages == 3
+        assert total == 30
+        assert len(posts) == 6
+
+    def test_out_of_range_page_clamps_to_last(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+        with app.app_context():
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 99)
+
+        assert page == 3
+        assert len(posts) == 6
+
+    def test_invalid_page_falls_back_to_first(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+        with app.app_context():
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 'abc')
+
+        assert page == 1
+        assert len(posts) == 12
+
+    def test_empty_feed_returns_single_empty_page(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        _install_feed_mocks(monkeypatch)
+        with app.app_context():
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 1)
+
+        assert page == 1
+        assert posts == []
+        assert total_pages == 1
+        assert total == 0
+
+    def test_pinned_posts_lead_page_one_only(self, app, monkeypatch):
+        import blueprints.blog as blog
 
         now = datetime.datetime.now(datetime.timezone.utc)
-        post = {
-            '_id': ObjectId('507f1f77bcf86cd799439011'),
-            'slug': 'hello-world', 'title': 'Hello World Post', 'content': 'Some body text here',
-            'author': 'alice', 'author_id': ObjectId('507f1f77bcf86cd799439012'),
-            'timestamp': now, 'likes_count': 3, 'comment_count': 1, 'share_count': 0,
-            'view_count': 5, 'tags': [], 'is_pinned': False, 'status': 'published',
-            'reactions': {}, 'image_url': None, 'image_urls': [], 'video_url': None,
-        }
+        pinned = _feed_posts(1, now)
+        pinned[0]['is_pinned'] = True
+        pinned[0]['pinned_at'] = now
+        recent = _feed_posts(13, now)
+        _install_feed_mocks(monkeypatch, pinned=pinned, recent=recent)
 
-        class _Cursor:
-            def __init__(self, docs): self._docs = list(docs)
-            def sort(self, *a, **k): return self
-            def limit(self, n): self._docs = self._docs[:n]; return self
-            def __iter__(self): return iter(self._docs)
+        with app.app_context():
+            posts1, _, _, _ = blog.get_blog_feed_page('trending', 1)
+            posts2, _, _, _ = blog.get_blog_feed_page('trending', 2)
 
-        def fake_find(query=None, projection=None, *a, **k):
-            query = query or {}
-            if query.get('is_pinned') is True or 'likes_count' in query:
-                return _Cursor([])
-            return _Cursor([post])
+        assert str(posts1[0]['_id']) == str(pinned[0]['_id'])
+        assert str(pinned[0]['_id']) not in {str(p['_id']) for p in posts2}
 
-        def fake_prepare(posts):
-            for p in posts:
-                p['url'] = '/blog/post/' + p.get('slug', '')
-                p.setdefault('comment_count', 0)
-            return posts
+    def test_feed_order_is_deterministic(self, app, monkeypatch):
+        import blueprints.blog as blog
 
-        monkeypatch.setattr(m, 'posts_conf', MagicMock(find=fake_find))
-        monkeypatch.setattr(m, 'comments_conf', MagicMock())
-        monkeypatch.setattr(m, 'prepare_posts', fake_prepare)
-        monkeypatch.setattr(m, 'user_post_views_conf', MagicMock(find=lambda *a, **k: []))
-        monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(20))
+        with app.app_context():
+            first, _, _, _ = blog.get_blog_feed_page('trending', 1)
+            second, _, _, _ = blog.get_blog_feed_page('trending', 1)
 
-        res = client.get('/api/blog/feed?tab=trending&limit=5')
+        assert [str(p['_id']) for p in first] == [str(p['_id']) for p in second]
+
+    def test_author_soft_cap_demotes_third_post(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        author_a = ObjectId('507f1f77bcf86cd7994390aa')
+        author_b = ObjectId('507f1f77bcf86cd7994390bb')
+        posts = []
+        for i, likes in enumerate([100, 90, 80]):
+            post = _feed_posts(1, now)[0]
+            post['_id'] = ObjectId(f'507f1f77bcf86cd79943{i:04d}'[:24])
+            post['author_id'] = author_a
+            post['author'] = 'author-a'
+            post['likes_count'] = likes
+            posts.append(post)
+        post_b = _feed_posts(1, now)[0]
+        post_b['_id'] = ObjectId('507f1f77bcf86cd7994390cc')
+        post_b['author_id'] = author_b
+        post_b['author'] = 'author-b'
+        post_b['likes_count'] = 50
+        posts.append(post_b)
+
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            page, _, _, _ = blog.get_blog_feed_page('trending', 1)
+
+        order = [str(p['_id']) for p in page]
+        assert order.index(str(post_b['_id'])) < order.index(str(posts[2]['_id']))
+
+
+class TestBlogPaginationRoutes:
+    def test_blog_page_two_renders_accessible_pagination(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+
+        res = client.get('/blog?page=2')
+
         assert res.status_code == 200
-        assert b'Hello World Post' in res.data
+        assert b'aria-current="page"' in res.data
+        assert b'rel="prev"' in res.data
+        assert b'rel="next"' in res.data
+        assert b'Post 12' in res.data
+
+    def test_blog_page_title_and_canonical_include_page(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+
+        res = client.get('/blog?page=2')
+
+        assert b'<title>EchoWithin Blog - Page 2</title>' in res.data
+        assert b'rel="canonical" href="https://echowithin.xyz/blog?page=2"' in res.data
+
+    def test_blog_out_of_range_page_clamps(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+
+        res = client.get('/blog?page=999')
+
+        assert res.status_code == 200
+        assert b'aria-current="page">3</span>' in res.data
+
+    def test_blog_invalid_page_renders_first(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+
+        res = client.get('/blog?page=abc')
+
+        assert res.status_code == 200
+        assert b'Post 0' in res.data
+
+    def test_blog_feed_api_is_gone(self, client):
+        assert client.get('/api/blog/feed').status_code == 404
+
+    def test_blog_empty_feed_renders_empty_state(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch)
+
+        res = client.get('/blog')
+
+        assert res.status_code == 200
+        assert b'No posts found' in res.data
+        assert b'pagination-nav' not in res.data
+
+    def test_blog_first_page_canonical_omits_page(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+
+        res = client.get('/blog')
+
+        assert b'rel="canonical" href="https://echowithin.xyz/blog"' in res.data
+
+    def test_search_out_of_range_page_clamps(self, client, monkeypatch):
+        import main as m
+
+        posts = _feed_posts(30)
+        monkeypatch.setattr(m._t, 'ts_posts', None)
+        monkeypatch.setattr(m, 'posts_conf', MagicMock(
+            find=lambda *a, **k: _FeedCursor(posts),
+            count_documents=lambda *a, **k: 30,
+        ))
+        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
+
+        res = client.get('/blog?query=reflection&page=99')
+
+        assert res.status_code == 200
+        assert b'aria-current="page">3</span>' in res.data
+
+    def test_blog_pagination_shows_ellipsis_for_many_pages(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(120))
+
+        res = client.get('/blog?page=5')
+
+        assert res.status_code == 200
+        assert b'&hellip;' in res.data
+        assert b'aria-current="page">5</span>' in res.data
+
+    def test_blog_for_you_tab_keeps_tab_in_pagination(self, auth_client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+
+        res = auth_client.get('/blog?tab=for_you&page=2')
+
+        assert res.status_code == 200
+        assert b'tab=for_you' in res.data
+        assert b'aria-current="page">2</span>' in res.data
+
+    def test_search_pagination_preserves_query(self, client, monkeypatch):
+        import main as m
+
+        posts = _feed_posts(30)
+        monkeypatch.setattr(m._t, 'ts_posts', None)
+        monkeypatch.setattr(m, 'posts_conf', MagicMock(
+            find=lambda *a, **k: _FeedCursor(posts),
+            count_documents=lambda *a, **k: 30,
+        ))
+        monkeypatch.setattr(m, 'prepare_posts', lambda p: p)
+
+        res = client.get('/blog?query=reflection&page=2')
+
+        assert res.status_code == 200
+        assert b'query=reflection' in res.data
+        assert b'page=3' in res.data
+        assert b'aria-current="page">2</span>' in res.data
 
 
 class TestCoopGamesApi:

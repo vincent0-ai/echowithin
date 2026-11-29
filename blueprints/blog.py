@@ -1,7 +1,7 @@
-from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, send_from_directory, abort, current_app, Response, has_request_context
+from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, send_from_directory, abort, current_app, Response
 from flask_login import login_required, current_user
 from bson.objectid import ObjectId
-import datetime, math, json, random, os, re, hashlib
+import datetime, math, json, os, re, hashlib
 from security import limits, get_client_ip
 from cachetools import TTLCache
 
@@ -210,105 +210,44 @@ def apply_author_diversity(posts, max_per_author=2, target_count=10):
     return selected
 
 
-FEED_PAGE_SIZE = 15
-FEED_BATCH_SIZE = 10
-FEED_EXPLORATION_EPSILON = 0.25
+BLOG_FEED_PAGE_SIZE = 12
+FEED_CANDIDATE_RECENT = 60
+FEED_CANDIDATE_ENGAGED = 20
+FEED_CANDIDATE_ARCHIVE = 40
+FEED_CANDIDATE_WINDOW_DAYS = 60
 FEED_AUTHOR_CAP_SOFTEN = 0.35
-FEED_READ_PENALTY = 0.2
-FEED_READ_WINDOW_HOURS = 48
-FEED_PINNED_READ_HOURS = 24 * 30
-FEED_FRESH_HOURS = 6
-FEED_ARCHIVE_SAMPLE = 40
-FEED_VIEW_LOOKUP_LIMIT = 1000
 
 
-def _weighted_rotation_sample(posts, target_count, rng, max_per_author=2):
-    """Sample a feed page without replacement, weighted by score.
-
-    Higher-scored posts are far more likely to appear, but every post holds at
-    least FEED_EXPLORATION_EPSILON of weight so quieter posts surface too. There is
-    no fixed head: the whole page can reshuffle between requests for variety. Authors
-    past the soft cap are down-weighted rather than excluded, so a feed dominated by
-    one author still fills.
-    """
-    if len(posts) <= target_count:
-        return list(posts)
-
-    pool = list(posts)
-    picked = []
-    author_counts = {}
-    while pool and len(picked) < target_count:
-        weights = []
-        for p in pool:
-            aid = str(p.get('author_id') or p.get('author') or '')
-            weight = max(p.get('_feed_score', 0.0), 0.0) + FEED_EXPLORATION_EPSILON
-            if author_counts.get(aid, 0) >= max_per_author:
-                weight *= FEED_AUTHOR_CAP_SOFTEN
-            weights.append(max(weight, 1e-6))
-        r = rng.random() * sum(weights)
-        acc = 0.0
-        idx = len(pool) - 1
-        for i, w in enumerate(weights):
-            acc += w
-            if acc >= r:
-                idx = i
-                break
-        chosen = pool.pop(idx)
-        aid = str(chosen.get('author_id') or chosen.get('author') or '')
-        author_counts[aid] = author_counts.get(aid, 0) + 1
-        picked.append(chosen)
-
-    return picked
-
-
-def _get_recently_viewed_post_ids(m, user, now_utc, hours=FEED_READ_WINDOW_HOURS):
-    """Ids of posts this logged-in user read within `hours`."""
-    if not (user and getattr(user, 'is_authenticated', False) and hasattr(user, 'id')):
-        return set()
+def _feed_sort_key(post):
+    """Stable feed order: score, then newest timestamp, then ObjectId."""
+    timestamp = post.get('timestamp')
+    if timestamp is not None:
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=datetime.timezone.utc)
+        timestamp_rank = timestamp.timestamp()
+    else:
+        timestamp_rank = 0.0
     try:
-        user_oid = ObjectId(user.id)
-    except Exception:
-        return set()
-    cutoff = now_utc - datetime.timedelta(hours=hours)
-    try:
-        cursor = m.user_post_views_conf.find(
-            {'user_id': user_oid, 'last_viewed': {'$gte': cutoff}},
-            {'post_id': 1}
-        )
-        try:
-            cursor = cursor.sort('last_viewed', -1).limit(FEED_VIEW_LOOKUP_LIMIT)
-        except (AttributeError, TypeError):
-            pass
-        return {str(v.get('post_id')) for v in cursor if v.get('post_id')}
-    except Exception:
-        return set()
+        id_rank = int(str(post.get('_id') or ''), 16)
+    except (TypeError, ValueError):
+        id_rank = 0
+    return (-float(post.get('_feed_score') or 0.0), -timestamp_rank, -id_rank)
 
 
-def _get_visitor_viewed_post_ids(m, post_ids, now_utc, hours):
-    """Ids from `post_ids` this anonymous visitor has already viewed.
-
-    Uses the client-generated visitor id (echoed by the browser on the view
-    endpoint) recorded in the view logs; no personal data is stored or inferred.
-    """
-    if not post_ids or not has_request_context():
-        return set()
-    visitor_id = request.headers.get('X-Visitor-ID') or request.cookies.get('echowithin_visitor_id')
-    if not visitor_id:
-        return set()
-    cutoff = now_utc - datetime.timedelta(hours=hours)
-    try:
-        cursor = m.logs_conf.find(
-            {
-                'type': 'post_view',
-                'post_id': {'$in': list(post_ids)},
-                'user_identifier': f"visitor:{visitor_id}",
-                'timestamp': {'$gte': cutoff},
-            },
-            {'post_id': 1}
-        )
-        return {str(v.get('post_id')) for v in cursor if v.get('post_id')}
-    except Exception:
-        return set()
+def _pagination_window(page, total_pages):
+    """Page numbers to render, with None marking an ellipsis gap."""
+    if total_pages <= 1:
+        return []
+    visible = {1, total_pages}
+    visible.update(range(max(1, page - 1), min(total_pages, page + 1) + 1))
+    pages = []
+    previous = 0
+    for number in sorted(visible):
+        if previous and number - previous > 1:
+            pages.append(None)
+        pages.append(number)
+        previous = number
+    return pages
 
 
 def _inject_comment_counts(m, posts):
@@ -343,31 +282,41 @@ def _get_feed_candidate_pool(m, now_utc):
         return cached
 
     public_filter = m.get_public_posts_filter()
-    pinned_posts = list(m.posts_conf.find({'is_pinned': True, **public_filter}).sort('pinned_at', -1))
+    pinned_posts = list(
+        m.posts_conf.find({'is_pinned': True, **public_filter})
+        .sort([('pinned_at', -1), ('_id', -1)])
+    )
     pinned_ids = [p['_id'] for p in pinned_posts]
 
-    # Candidate pool: recent 60 posts plus active posts from last 60 days
-    recent_candidates = list(m.posts_conf.find({'_id': {'$nin': pinned_ids}, **public_filter}).sort('timestamp', -1).limit(60))
+    # Candidate pool: recent posts plus active posts from the last 60 days.
+    recent_candidates = list(
+        m.posts_conf.find({'_id': {'$nin': pinned_ids}, **public_filter})
+        .sort([('timestamp', -1), ('_id', -1)])
+        .limit(FEED_CANDIDATE_RECENT)
+    )
     candidate_ids = {p['_id'] for p in recent_candidates}
-    sixty_days_ago = now_utc - datetime.timedelta(days=60)
-    top_engaged_older = list(m.posts_conf.find({
-        '_id': {'$nin': list(candidate_ids | set(pinned_ids))},
-        'timestamp': {'$gte': sixty_days_ago},
-        '$or': [{'likes_count': {'$gt': 0}}, {'comment_count': {'$gt': 0}}, {'share_count': {'$gt': 0}}],
-        **public_filter
-    }).sort('likes_count', -1).limit(20))
+    cutoff = now_utc - datetime.timedelta(days=FEED_CANDIDATE_WINDOW_DAYS)
+    top_engaged_older = list(
+        m.posts_conf.find({
+            '_id': {'$nin': list(candidate_ids | set(pinned_ids))},
+            'timestamp': {'$gte': cutoff},
+            '$or': [{'likes_count': {'$gt': 0}}, {'comment_count': {'$gt': 0}}, {'share_count': {'$gt': 0}}],
+            **public_filter
+        }).sort([('likes_count', -1), ('comment_count', -1), ('_id', -1)])
+        .limit(FEED_CANDIDATE_ENGAGED)
+    )
 
-    # Random sample of the wider archive so older posts with no engagement can
-    # still surface instead of being permanently excluded from the feed.
-    archive_sample = []
+    # Deterministic archive slice so older posts stay reachable without a
+    # per-request random sample that would reshuffle pagination.
     known_ids = candidate_ids | set(pinned_ids) | {p['_id'] for p in top_engaged_older}
-    try:
-        archive_sample = list(m.posts_conf.aggregate([
-            {'$match': {'_id': {'$nin': list(known_ids)}, **public_filter}},
-            {'$sample': {'size': FEED_ARCHIVE_SAMPLE}},
-        ]))
-    except Exception:
-        archive_sample = []
+    archive_sample = list(
+        m.posts_conf.find({
+            '_id': {'$nin': list(known_ids)},
+            'timestamp': {'$lt': cutoff},
+            **public_filter,
+        }).sort([('timestamp', -1), ('_id', -1)])
+        .limit(FEED_CANDIDATE_ARCHIVE)
+    )
 
     candidates = recent_candidates + top_engaged_older + archive_sample
     _inject_comment_counts(m, candidates)
@@ -377,57 +326,25 @@ def _get_feed_candidate_pool(m, now_utc):
     return payload
 
 
-def get_latest_posts_feed(feed_type='trending', user=None, limit=FEED_PAGE_SIZE, exclude_ids=None):
-    """Prepare one page of the blog feed.
+def get_blog_feed_page(feed_type='trending', page=1, user=None):
+    """Return one server-rendered page of the ranked blog feed.
 
-    Each call re-samples the whole page by score-weighted rotation, so reloading
-    surfaces a different mix (no fixed top posts). Recent posts are guaranteed a
-    slot regardless of engagement, pinned posts drop out once the user has read
-    them, and posts the user already read are down-weighted.
+    Ranking uses the same gravity score and personalization boosts as before.
+    The candidate order is deterministic so page N+1 never repeats or skips a
+    post from page N; randomness, read penalties and pinned-read dropout are
+    intentionally not applied here because they reshuffle pagination.
     """
     import main as m
     if not feed_type:
         feed_type = 'trending'
     feed_type = feed_type.lower()
-    if feed_type not in ('trending', 'for_you', 'latest'):
+    if feed_type not in ('trending', 'for_you'):
         feed_type = 'trending'
 
-    try:
-        limit = max(int(limit), 1)
-    except (TypeError, ValueError):
-        limit = FEED_PAGE_SIZE
-    exclude_set = {str(x) for x in (exclude_ids or set())}
     now_utc = datetime.datetime.now(datetime.timezone.utc)
-
-    if feed_type == 'latest':
-        public_filter = m.get_public_posts_filter()
-        pinned_posts = [p for p in m.posts_conf.find({'is_pinned': True, **public_filter}).sort('pinned_at', -1)
-                        if str(p['_id']) not in exclude_set]
-        latest_pool = [
-            dict(p) for p in m.posts_conf.find(public_filter).sort('timestamp', -1).limit(limit * 3)
-            if str(p['_id']) not in exclude_set and not p.get('is_pinned')
-        ]
-        diverse_posts = apply_author_diversity(latest_pool, max_per_author=2, target_count=max(limit - len(pinned_posts), 1))
-        with current_app.app_context():
-            return m.prepare_posts([dict(p) for p in pinned_posts] + diverse_posts)
-
     pool = _get_feed_candidate_pool(m, now_utc)
 
     is_logged_in = bool(user and getattr(user, 'is_authenticated', False) and hasattr(user, 'id'))
-    viewed_ids = _get_recently_viewed_post_ids(m, user, now_utc) if is_logged_in else set()
-
-    # Pinned posts drop out for 30 days once read (logged-in history or the
-    # anonymous visitor id), so they don't repeat on every page load.
-    pinned_posts = [dict(p) for p in pool['pinned_posts'] if str(p['_id']) not in exclude_set]
-    if pinned_posts:
-        if is_logged_in:
-            pinned_read = _get_recently_viewed_post_ids(m, user, now_utc, FEED_PINNED_READ_HOURS)
-        else:
-            pinned_read = _get_visitor_viewed_post_ids(
-                m, [p['_id'] for p in pinned_posts], now_utc, FEED_PINNED_READ_HOURS
-            )
-        pinned_posts = [p for p in pinned_posts if str(p['_id']) not in pinned_read]
-
     partner_ids = set()
     user_tag_scores = {}
     user_author_scores = {}
@@ -438,67 +355,57 @@ def get_latest_posts_feed(feed_type='trending', user=None, limit=FEED_PAGE_SIZE,
     # Score per request so personalization is never shared or stale between users.
     candidates = []
     for p in pool['candidates']:
-        if str(p['_id']) in exclude_set:
-            continue
         candidate = dict(p)
-        score = calculate_post_gravity_score(
+        candidate['_feed_score'] = calculate_post_gravity_score(
             candidate, now_utc,
             partner_ids=partner_ids or None,
             user_tag_scores=user_tag_scores or None,
             user_author_scores=user_author_scores or None
         )
-        if str(candidate['_id']) in viewed_ids:
-            score *= FEED_READ_PENALTY
-        candidate['_feed_score'] = score
         candidates.append(candidate)
+    candidates.sort(key=_feed_sort_key)
 
-    target_count = max(limit - len(pinned_posts), 1)
-    sampled = _weighted_rotation_sample(candidates, target_count, random.Random())
-
-    # Guarantee genuinely recent posts are visible even when their engagement is low.
-    fresh_cutoff = now_utc - datetime.timedelta(hours=FEED_FRESH_HOURS)
-    fresh_ids = set()
+    # Same soft author cap as the previous sampler, applied deterministically.
+    author_counts = {}
     for p in candidates:
-        ts = p.get('timestamp')
-        if ts is None:
-            continue
-        if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=datetime.timezone.utc)
-        if ts >= fresh_cutoff:
-            fresh_ids.add(str(p['_id']))
+        author_id = str(p.get('author_id') or p.get('author') or '')
+        if author_counts.get(author_id, 0) >= 2:
+            p['_feed_score'] *= FEED_AUTHOR_CAP_SOFTEN
+        author_counts[author_id] = author_counts.get(author_id, 0) + 1
+    candidates.sort(key=_feed_sort_key)
 
-    sampled_ids = {str(p['_id']) for p in sampled}
-    missing_fresh = [p for p in candidates if str(p['_id']) in fresh_ids and str(p['_id']) not in sampled_ids]
-    if missing_fresh:
-        replaceable = sorted(
-            (p for p in sampled if str(p['_id']) not in fresh_ids),
-            key=lambda x: x.get('_feed_score', 0),
-        )
-        for fresh_post in missing_fresh:
-            if not replaceable:
-                break
-            swap_out = replaceable.pop(0)
-            sampled[[i for i, p in enumerate(sampled) if p is swap_out][0]] = fresh_post
-
-    for p in sampled:
+    ranked = [dict(p) for p in pool['pinned_posts']] + candidates
+    for p in ranked:
         p.pop('_feed_score', None)
 
-    combined_posts = [dict(p) for p in pinned_posts] + sampled
-    with current_app.app_context():
-        return m.prepare_posts(combined_posts)
+    total_posts = len(ranked)
+    total_pages = max(1, math.ceil(total_posts / BLOG_FEED_PAGE_SIZE))
+    try:
+        page = int(page or 1)
+    except (TypeError, ValueError):
+        page = 1
+    page = max(1, min(page, total_pages))
 
+    start = (page - 1) * BLOG_FEED_PAGE_SIZE
+    page_posts = ranked[start:start + BLOG_FEED_PAGE_SIZE]
+    with current_app.app_context():
+        prepared = m.prepare_posts([dict(p) for p in page_posts])
+    return prepared, page, total_pages, total_posts
 
 
 @bp.route("/blog")
 def blog():
     import main as m
     query = request.args.get('query', None)
+    page = request.args.get('page', 1, type=int) or 1
+    if page < 1:
+        page = 1
+
     if query is not None:
         query_str = query.strip()
         if not query_str:
             return redirect(url_for('blog.blog'))
-        page = request.args.get('page', 1, type=int)
-        posts_per_page = 10
+        posts_per_page = BLOG_FEED_PAGE_SIZE
         search_results = []
         total_posts = 0
 
@@ -515,8 +422,13 @@ def blog():
                     'highlight_end_tag': '</mark>',
                 }
                 search_result = m._t._ts_search('posts', search_params)
-                hits = search_result.get('hits', [])
                 total_posts = search_result.get('found', 0)
+                total_pages = max(1, math.ceil(total_posts / posts_per_page))
+                if page > total_pages:
+                    page = total_pages
+                    search_params['page'] = page
+                    search_result = m._t._ts_search('posts', search_params)
+                hits = search_result.get('hits', [])
                 doc_ids = [h.get('document', {}).get('id') for h in hits if h.get('document', {}).get('id')]
                 valid_ids = [ObjectId(did) for did in doc_ids if ObjectId.is_valid(did)]
                 if valid_ids:
@@ -546,6 +458,8 @@ def blog():
                         ]
                     })
                     total_posts = _safe_count(m.posts_conf, search_filter)
+                total_pages = max(1, math.ceil(total_posts / posts_per_page))
+                page = min(page, total_pages)
                 skip = (page - 1) * posts_per_page
                 raw_results = list(m.posts_conf.find(search_filter).sort('timestamp', -1).skip(skip).limit(posts_per_page))
                 with current_app.app_context():
@@ -553,61 +467,61 @@ def blog():
             except Exception as fallback_e:
                 current_app.logger.error(f'MongoDB fallback blog search error: {fallback_e}')
 
-        total_pages = math.ceil(total_posts / posts_per_page) if total_posts else 1
+        total_pages = max(1, math.ceil(total_posts / posts_per_page))
+        page = min(page, total_pages)
         page_title = f"Search results for '{query_str}'"
+        if page > 1:
+            page_title += f" - Page {page}"
         page_description = f"Displaying search results for '{query_str}' on EchoWithin."
+        canonical_url = url_for('blog.blog', query=query_str, _external=True)
+        if page > 1:
+            canonical_url = url_for('blog.blog', query=query_str, page=page, _external=True)
         return render_template(
             "blog.html",
             posts=search_results,
             active_page='blog',
             page=page,
             total_pages=total_pages,
+            pagination_pages=_pagination_window(page, total_pages),
             total_posts=total_posts,
             query=query_str,
             title=page_title,
             description=page_description,
+            canonical_url=canonical_url,
         )
+
     feed_tab = (request.args.get('tab') or 'trending').strip().lower()
     if feed_tab == 'latest':
         feed_tab = 'trending'
     if feed_tab not in ('trending', 'for_you'):
         feed_tab = 'trending'
     user_for_feed = current_user if (current_user.is_authenticated and not getattr(current_user, 'is_guest', False)) else None
-    latest_posts_prepared = get_latest_posts_feed(feed_type=feed_tab, user=user_for_feed)
+    latest_posts_prepared, page, total_pages, total_posts = get_blog_feed_page(
+        feed_type=feed_tab, page=page, user=user_for_feed
+    )
     page_title = "EchoWithin Blog - Community & Collaboration"
+    if page > 1:
+        page_title = f"EchoWithin Blog - Page {page}"
     page_description = "Explore the latest posts, collaborative discussions, and ideas from the EchoWithin community."
+    canonical_params = {}
+    if feed_tab != 'trending':
+        canonical_params['tab'] = feed_tab
+    if page > 1:
+        canonical_params['page'] = page
+    canonical_url = url_for('blog.blog', _external=True, **canonical_params)
     return render_template(
         "blog.html",
         latest_posts=latest_posts_prepared,
         active_page='blog',
         feed_tab=feed_tab,
+        page=page,
+        total_pages=total_pages,
+        pagination_pages=_pagination_window(page, total_pages),
+        total_posts=total_posts,
         title=page_title,
-        description=page_description
+        description=page_description,
+        canonical_url=canonical_url,
     )
-
-
-@bp.route("/api/blog/feed")
-@limits(calls=120, period=60)
-def api_blog_feed():
-    """Next batch of the blog feed as an HTML fragment, for infinite scroll."""
-    feed_tab = (request.args.get('tab') or 'trending').strip().lower()
-    if feed_tab not in ('trending', 'for_you'):
-        feed_tab = 'trending'
-    try:
-        limit = int(request.args.get('limit', FEED_BATCH_SIZE))
-    except (TypeError, ValueError):
-        limit = FEED_BATCH_SIZE
-    limit = max(1, min(limit, 30))
-    exclude_ids = {x.strip() for x in (request.args.get('exclude') or '').split(',') if x.strip()}
-    user_for_feed = current_user if (current_user.is_authenticated and not getattr(current_user, 'is_guest', False)) else None
-    posts = get_latest_posts_feed(feed_type=feed_tab, user=user_for_feed, limit=limit, exclude_ids=exclude_ids)
-    html = render_template(
-        "_feed_items.html",
-        posts=posts,
-        current_user=current_user,
-        now=datetime.datetime.now(datetime.timezone.utc),
-    )
-    return Response(html, mimetype='text/html')
 
 
 @bp.route("/blog/all")

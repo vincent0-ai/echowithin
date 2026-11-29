@@ -284,3 +284,38 @@
     });
 </script>
 {% endmacro %}
+
+{% macro render_pagination(page, total_pages, pages, endpoint, params=None, label='Pagination') %}
+{% if total_pages > 1 %}
+{% set query_params = params or {} %}
+<nav class="pagination-nav" aria-label="{{ label }}">
+    <ul class="pagination">
+        {% if page > 1 %}
+        <li class="page-item">
+            <a class="page-link" href="{{ url_for(endpoint, page=page - 1, **query_params) }}" rel="prev">Previous</a>
+        </li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link" aria-disabled="true">Previous</span></li>
+        {% endif %}
+
+        {% for number in pages %}
+        {% if number is none %}
+        <li class="page-item disabled"><span class="page-link" aria-hidden="true">&hellip;</span></li>
+        {% elif number == page %}
+        <li class="page-item active"><span class="page-link" aria-current="page">{{ number }}</span></li>
+        {% else %}
+        <li class="page-item"><a class="page-link" href="{{ url_for(endpoint, page=number, **query_params) }}">{{ number }}</a></li>
+        {% endif %}
+        {% endfor %}
+
+        {% if page < total_pages %}
+        <li class="page-item">
+            <a class="page-link" href="{{ url_for(endpoint, page=page + 1, **query_params) }}" rel="next">Next</a>
+        </li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link" aria-disabled="true">Next</span></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endmacro %}

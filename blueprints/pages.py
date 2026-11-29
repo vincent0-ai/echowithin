@@ -55,12 +55,6 @@ def home():
         active_now = m.users_conf.count_documents({'last_active': {'$gte': five_minutes_ago}})
         active_now = max(1, active_now)
         m.community_stats_cache['community_stats'] = {'total_members': total_members, 'total_posts': total_posts, 'most_active_member': most_active_member, 'active_now': active_now}
-    hot_posts = []
-    try:
-        from blueprints.blog import get_latest_posts_feed
-        hot_posts = get_latest_posts_feed(limit=5)[:5]
-    except Exception as e:
-        current_app.logger.error(f"Failed to load hot posts for homepage: {e}")
     user_id_str = str(current_user.id)
     # PERF: Cache per-user counts in Redis (60s TTL) to avoid count_documents on every load
     note_count = None
@@ -169,7 +163,6 @@ def home():
         total_members=total_members,
         total_posts=total_posts,
         most_active_member=most_active_member,
-        hot_posts=hot_posts,
         note_count=note_count,
         user_circle_count=user_circle_count,
         user_community_count=user_circle_count,

@@ -104,6 +104,31 @@ REALTIME_GAMES = (
 INLINE_PROBE_GAMES = ('connect_four', 'ping_pong', 'slime_volleyball')
 
 
+class TestBondCalendarFeedbackContract:
+    """Calendar mutations must show progress and avoid duplicate submissions."""
+
+    def test_show_custom_toast_alias_is_defined(self):
+        html = _read('templates/base.html')
+        assert 'window.showCustomToast = window.showToast;' in html, \
+            'guarded showCustomToast calls need a real alias or feedback is silently dropped'
+
+    def test_promote_button_uses_in_flight_guard(self):
+        html = _read('templates/bonds.html')
+        assert 'promoteCountdownToEvent(this' in html
+        assert 'bondActionLocks' in html
+        assert "'Promoting'" in html
+        assert 'Added to calendar.' in html
+
+    def test_create_actions_use_in_flight_guards(self):
+        html = _read('templates/bonds.html')
+        assert "createJournalEntry('{{ bond.id }}', this)" in html
+        assert 'submitGoal(this)' in html
+        assert "submitCheckin(\\'' + g.id + '\\', \\'' + bondId + '\\', this)" in html
+        assert "lockKey = 'goal-create'" in html
+        assert "lockKey = 'journal-create:'" in html
+        assert "lockKey = 'goal-checkin:'" in html
+
+
 class TestSharedSocketJoin:
     """The global socket may already be connected before a game page binds it.
 

@@ -340,3 +340,217 @@ class TestBondCalendarAPIEndpoints:
             assert 'BEGIN:VCALENDAR' in body
             assert 'VERSION:2.0' in body
             assert 'END:VCALENDAR' in body
+
+
+class _MemoryCollection:
+    """Small in-memory stand-in for the Mongo collections used by these tests."""
+
+    def __init__(self, docs=None):
+        self.docs = [dict(doc) for doc in (docs or [])]
+
+    @staticmethod
+    def _matches(doc, query):
+        for key, expected in query.items():
+            if key == '$or':
+                if not any(_MemoryCollection._matches(doc, sub) for sub in expected):
+                    return False
+                continue
+            actual = doc.get(key)
+            if isinstance(expected, dict):
+                if '$exists' in expected and (key in doc) != expected['$exists']:
+                    return False
+                if '$ne' in expected and actual == expected['$ne']:
+                    return False
+                if '$in' in expected and actual not in expected['$in']:
+                    return False
+            elif expected is None:
+                if actual is not None:
+                    return False
+            elif actual != expected:
+                return False
+        return True
+
+    def find_one(self, query=None, projection=None):
+        for doc in self.docs:
+            if self._matches(doc, query or {}):
+                return doc
+        return None
+
+    def update_one(self, query, update):
+        for doc in self.docs:
+            if self._matches(doc, query):
+                for key, value in update.get('$set', {}).items():
+                    doc[key] = value
+                for key in update.get('$unset', {}):
+                    doc.pop(key, None)
+                return MagicMock(modified_count=1)
+        return MagicMock(modified_count=0)
+
+    def insert_one(self, doc):
+        self.docs.append(dict(doc))
+        return MagicMock(inserted_id=doc.get('_id'))
+
+    def count_documents(self, query):
+        return sum(1 for doc in self.docs if self._matches(doc, query))
+
+
+class TestBondCalendarPromotion:
+    """Promotion must be idempotent and must invalidate the calendar cache."""
+
+    def _setup(self, app, mock_user):
+        import main as m
+        from blueprints.bonds import _bond_calendar_cache
+
+        bond_id = ObjectId()
+        partner_id = ObjectId()
+        bond_doc = {
+            '_id': bond_id,
+            'user_a_id': mock_user['_id'],
+            'user_b_id': partner_id,
+            'status': 'active',
+        }
+        countdown_id = ObjectId()
+        with app.app_context():
+            encrypted_title = encrypt_bond_data('Birthday', str(bond_id))
+        countdowns = _MemoryCollection([{
+            '_id': countdown_id,
+            'bond_id': bond_id,
+            'title': encrypted_title,
+            'encrypted': True,
+            'event_date': datetime.datetime(2026, 12, 14, tzinfo=datetime.timezone.utc),
+            'archived': False,
+        }])
+        events = _MemoryCollection()
+        bonds = MagicMock()
+        bonds.find_one.return_value = bond_doc
+        users = MagicMock()
+        users.find_one.return_value = mock_user
+        cache_key = f'{bond_id}:{mock_user["_id"]}:2026-12-01:2026-12-31'
+        _bond_calendar_cache[cache_key] = {'events': []}
+        return {
+            'bond_id': bond_id,
+            'countdown_id': countdown_id,
+            'countdowns': countdowns,
+            'events': events,
+            'bonds': bonds,
+            'users': users,
+            'cache_key': cache_key,
+        }
+
+    def test_promote_twice_creates_one_event(self, auth_client, app, mock_user):
+        import main as m
+        from blueprints.bonds import _bond_calendar_cache
+
+        ctx = self._setup(app, mock_user)
+        with patch.object(m, 'bonds_conf', ctx['bonds']), \
+             patch.object(m, 'users_conf', ctx['users']), \
+             patch.object(m, 'bond_countdowns_conf', ctx['countdowns']), \
+             patch.object(m, 'bond_events_conf', ctx['events']), \
+             patch.object(m.socketio, 'emit', MagicMock()), \
+             patch('blueprints.bonds._on_bond_action', MagicMock()):
+            first = auth_client.post(
+                f"/api/bonds/countdowns/{ctx['countdown_id']}/promote-to-event",
+                json={},
+            )
+            second = auth_client.post(
+                f"/api/bonds/countdowns/{ctx['countdown_id']}/promote-to-event",
+                json={},
+            )
+
+        assert first.status_code == 200
+        assert second.status_code == 200
+        first_data = first.get_json()
+        second_data = second.get_json()
+        assert first_data['event_id'] == second_data['event_id']
+        assert second_data.get('already_promoted') is True
+        assert len(ctx['events'].docs) == 1
+        assert ctx['events'].docs[0]['source_countdown_id'] == ctx['countdown_id']
+        assert ctx['countdowns'].docs[0]['promoted_event_id'] == ObjectId(first_data['event_id'])
+        assert ctx['cache_key'] not in _bond_calendar_cache
+
+    def test_deleting_promoted_event_releases_countdown(self, auth_client, app, mock_user):
+        import main as m
+
+        ctx = self._setup(app, mock_user)
+        with patch.object(m, 'bonds_conf', ctx['bonds']), \
+             patch.object(m, 'users_conf', ctx['users']), \
+             patch.object(m, 'bond_countdowns_conf', ctx['countdowns']), \
+             patch.object(m, 'bond_events_conf', ctx['events']), \
+             patch.object(m.socketio, 'emit', MagicMock()), \
+             patch.object(m, 'send_push_notification_to_user', MagicMock()), \
+             patch('blueprints.bonds._on_bond_action', MagicMock()):
+            promoted = auth_client.post(
+                f"/api/bonds/countdowns/{ctx['countdown_id']}/promote-to-event",
+                json={},
+            )
+            event_id = promoted.get_json()['event_id']
+            deleted = auth_client.delete(f'/api/bonds/calendar/events/{event_id}')
+
+        assert deleted.status_code == 200
+        assert ctx['events'].docs[0]['archived'] is True
+        assert 'promoted_event_id' not in ctx['countdowns'].docs[0]
+
+    def test_countdown_create_invalidates_calendar_cache(self, auth_client, app, mock_user):
+        import main as m
+        from blueprints.bonds import _bond_calendar_cache
+
+        bond_id = ObjectId()
+        bond_doc = {
+            '_id': bond_id,
+            'user_a_id': mock_user['_id'],
+            'user_b_id': ObjectId(),
+            'status': 'active',
+        }
+        countdowns = _MemoryCollection()
+        bonds = MagicMock()
+        bonds.find_one.return_value = bond_doc
+        cache_key = f'{bond_id}:{mock_user["_id"]}:2026-12-01:2026-12-31'
+        _bond_calendar_cache[cache_key] = {'events': []}
+
+        with patch.object(m, 'bonds_conf', bonds), \
+             patch.object(m, 'bond_countdowns_conf', countdowns), \
+             patch.object(m.socketio, 'emit', MagicMock()), \
+             patch.object(m, 'send_push_notification_to_user', MagicMock()), \
+             patch('blueprints.bonds._on_bond_action', MagicMock()):
+            res = auth_client.post(
+                f'/api/bonds/{bond_id}/countdowns',
+                json={'title': 'Birthday', 'event_date': '2026-12-14'},
+            )
+
+        assert res.status_code == 200
+        assert len(countdowns.docs) == 1
+        assert cache_key not in _bond_calendar_cache
+
+    def test_goal_create_invalidates_calendar_cache(self, auth_client, app, mock_user):
+        import main as m
+        from blueprints.bonds import _bond_calendar_cache
+
+        bond_id = ObjectId()
+        bond_doc = {
+            '_id': bond_id,
+            'user_a_id': mock_user['_id'],
+            'user_b_id': ObjectId(),
+            'status': 'active',
+        }
+        goals = _MemoryCollection()
+        bonds = MagicMock()
+        bonds.find_one.return_value = bond_doc
+        users = MagicMock()
+        users.find_one.return_value = mock_user
+        cache_key = f'{bond_id}:{mock_user["_id"]}:2026-12-01:2026-12-31'
+        _bond_calendar_cache[cache_key] = {'events': []}
+
+        with patch.object(m, 'bonds_conf', bonds), \
+             patch.object(m, 'users_conf', users), \
+             patch.object(m, 'bond_goals_conf', goals), \
+             patch.object(m.socketio, 'emit', MagicMock()), \
+             patch.object(m, 'send_push_notification_to_user', MagicMock()), \
+             patch('blueprints.bonds._on_bond_action', MagicMock()):
+            res = auth_client.post(
+                f'/api/bonds/{bond_id}/goals',
+                json={'title': 'Save for a trip'},
+            )
+
+        assert res.status_code == 200
+        assert len(goals.docs) == 1
+        assert cache_key not in _bond_calendar_cache

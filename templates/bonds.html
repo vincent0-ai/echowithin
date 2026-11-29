@@ -2188,7 +2188,7 @@
                     <textarea id="journal-input-{{ bond.id }}" maxlength="5000"
                         placeholder="Write an entry for your partner..."></textarea>
                     <button class="btn btn-bond-primary" style="margin-top: 0.4rem;"
-                        onclick="createJournalEntry('{{ bond.id }}')">Add Entry</button>
+                        onclick="createJournalEntry('{{ bond.id }}', this)">Add Entry</button>
                 </div>
                 <div id="journal-list-{{ bond.id }}" style="margin-top: 0.8rem;">
                     <div style="color: #6f6f6f; font-size: 0.85rem; text-align: center; padding: 1rem;">Loading journal...
@@ -2318,7 +2318,7 @@
                             <button class="btn btn-bond-secondary" style="font-size:0.75rem; padding:0.2rem 0.5rem;"
                                 onclick="hideAddEventForm('{{ bond.id }}')">Cancel</button>
                             <button class="btn btn-bond-primary" style="font-size:0.75rem; padding:0.2rem 0.5rem;"
-                                onclick="saveCalendarEvent('{{ bond.id }}')">Save</button>
+                                onclick="saveCalendarEvent('{{ bond.id }}', this)">Save</button>
                         </div>
                     </div>
                 </div>
@@ -2390,7 +2390,7 @@
                         <button class="btn btn-bond-secondary" style="font-size:0.75rem; padding:0.2rem 0.5rem;"
                             onclick="hideAddCountdownForm('{{ bond.id }}')">Cancel</button>
                         <button class="btn btn-bond-primary" style="font-size:0.75rem; padding:0.2rem 0.5rem;"
-                            onclick="createCountdown('{{ bond.id }}')">Save</button>
+                            onclick="createCountdown('{{ bond.id }}', this)">Save</button>
                     </div>
                 </div>
                 <div id="countdowns-list-{{ bond.id }}">
@@ -2894,7 +2894,7 @@
         <button class="add-milestone-btn" onclick="addMilestoneInput()">+ Add milestone</button>
         <div class="bond-modal-actions">
             <button class="btn btn-bond-secondary" onclick="closeGoalModal()">Cancel</button>
-            <button class="btn btn-bond-primary" onclick="submitGoal()">Propose Goal</button>
+            <button class="btn btn-bond-primary" onclick="submitGoal(this)">Propose Goal</button>
         </div>
     </div>
 </div>
@@ -3356,6 +3356,25 @@
     const csrfToken = csrfMeta ? (csrfMeta.getAttribute('content') || csrfMeta.content || '') : '{{ csrf_token() }}';
     const currentUserId = '{{ current_user.id }}';
 
+    var bondActionLocks = {};
+
+    function setButtonBusy(btn, busy, label) {
+        if (!btn) return;
+        if (busy) {
+            if (!btn.dataset.idleHtml) btn.dataset.idleHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'true');
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> ' + (label || 'Working');
+        } else {
+            btn.disabled = false;
+            btn.removeAttribute('aria-busy');
+            if (btn.dataset.idleHtml) {
+                btn.innerHTML = btn.dataset.idleHtml;
+                delete btn.dataset.idleHtml;
+            }
+        }
+    }
+
     // ========================================================================
     // CORE OFFLINE BONDS STORAGE & CACHING SYSTEM
     // ========================================================================
@@ -3814,7 +3833,7 @@
             checkinForm = '<div class="checkin-form" id="checkin-' + g.id + '">' +
                 '<input type="number" id="checkin-value-' + g.id + '" placeholder="Progress value" step="any">' +
                 '<textarea id="checkin-note-' + g.id + '" placeholder="Note (optional)"></textarea>' +
-                '<button class="btn btn-bond-primary" onclick="submitCheckin(\'' + g.id + '\', \'' + bondId + '\')">Log Progress</button></div>';
+                '<button class="btn btn-bond-primary" onclick="submitCheckin(\'' + g.id + '\', \'' + bondId + '\', this)">Log Progress</button></div>';
         }
 
         // --- Use server-computed totals (from ALL check-ins) ---
@@ -3987,7 +4006,10 @@
         container.appendChild(row);
     }
 
-    function submitGoal() {
+    function submitGoal(btn) {
+        var lockKey = 'goal-create';
+        if (bondActionLocks[lockKey]) return;
+
         const bondId = document.getElementById('goal-modal-bond-id').value;
         const title = document.getElementById('goal-title').value.trim();
         if (!title) { if (window.showCustomAlert) showCustomAlert('Title is required.', 'danger'); return; }
@@ -4009,19 +4031,32 @@
             milestones: milestones
         };
 
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, 'Proposing');
+
+        function release() {
+            delete bondActionLocks[lockKey];
+            if (btn) setButtonBusy(btn, false);
+        }
+
         echoFetch('/api/bonds/' + bondId + '/goals', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify(body)
         }).then(r => r.json()).then(d => {
             if (d.success) {
+                release();
                 closeGoalModal();
                 loadGoals(bondId);
-                if (window.showCustomToast) showCustomToast('Goal proposed!', 'success');
+                if (window.showCustomToast) showCustomToast('Goal proposed.', 'success');
             } else {
-                if (window.showCustomAlert) showCustomAlert(d.error || 'Failed to create goal.', 'danger');
+                release();
+                if (window.showCustomAlert) showCustomAlert(d.error || 'Could not create this goal.', 'danger');
             }
-        }).catch(() => { if (window.showCustomAlert) showCustomAlert('Connection lost. Check your internet and try again.', 'danger'); });
+        }).catch(() => {
+            release();
+            if (window.showCustomAlert) showCustomAlert('Could not create this goal. Check your connection and try again.', 'danger');
+        });
     }
 
     function approveGoal(goalId, bondId) {
@@ -4039,7 +4074,17 @@
         if (form) form.classList.toggle('active');
     }
 
-    function submitCheckin(goalId, bondId) {
+    function submitCheckin(goalId, bondId, btn) {
+        var lockKey = 'goal-checkin:' + goalId;
+        if (bondActionLocks[lockKey]) return;
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, 'Logging');
+
+        function release() {
+            delete bondActionLocks[lockKey];
+            if (btn) setButtonBusy(btn, false);
+        }
+
         const value = parseFloat(document.getElementById('checkin-value-' + goalId).value) || 0;
         const note = document.getElementById('checkin-note-' + goalId).value.trim();
         echoFetch('/api/bonds/goals/' + goalId + '/checkin', {
@@ -4048,9 +4093,16 @@
             body: JSON.stringify({ value, note })
         }).then(r => r.json()).then(d => {
             if (d.success) {
+                release();
                 loadGoals(bondId);
-                if (window.showCustomToast) showCustomToast('Progress logged!', 'success');
-            } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+                if (window.showCustomToast) showCustomToast('Progress logged.', 'success');
+            } else {
+                release();
+                if (window.showCustomAlert) showCustomAlert(d.error || 'Could not log this progress.', 'danger');
+            }
+        }).catch(function () {
+            release();
+            if (window.showCustomAlert) showCustomAlert('Could not log this progress. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4253,7 +4305,7 @@
             });
     }
 
-    function createJournalEntry(bondId) {
+    function createJournalEntry(bondId, btn) {
         const textarea = document.getElementById('journal-input-' + bondId);
         const content = textarea ? textarea.value.trim() : '';
         if (!content) { if (window.showCustomAlert) showCustomAlert('Write something first.', 'danger'); return; }
@@ -4274,17 +4326,32 @@
             return;
         }
 
+        var lockKey = 'journal-create:' + bondId;
+        if (bondActionLocks[lockKey]) return;
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, 'Saving');
+
+        function release() {
+            delete bondActionLocks[lockKey];
+            if (btn) setButtonBusy(btn, false);
+        }
+
         echoFetch('/api/bonds/' + bondId + '/journal', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify({ content })
         }).then(r => r.json()).then(d => {
             if (d.success) {
+                release();
                 textarea.value = '';
                 loadJournal(bondId);
-                if (window.showCustomToast) showCustomToast('Entry added!', 'success');
-            } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+                if (window.showCustomToast) showCustomToast('Entry added.', 'success');
+            } else {
+                release();
+                if (window.showCustomAlert) showCustomAlert(d.error || 'Could not add this entry.', 'danger');
+            }
         }).catch(function () {
+            release();
             addOfflineAction({
                 bondId: bondId,
                 type: 'journal',
@@ -7881,7 +7948,10 @@
             });
     }
 
-    function createCountdown(bondId) {
+    function createCountdown(bondId, btn) {
+        var lockKey = 'countdown-create:' + bondId;
+        if (bondActionLocks[lockKey]) return;
+
         var titleInput = document.getElementById('countdown-title-input-' + bondId);
         var dateInput = document.getElementById('countdown-date-input-' + bondId);
         var title = titleInput ? titleInput.value.trim() : '';
@@ -7894,18 +7964,35 @@
             if (window.showCustomAlert) showCustomAlert('Please pick a date.', 'danger');
             return;
         }
+
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, 'Saving');
+
+        function release() {
+            delete bondActionLocks[lockKey];
+            if (btn) setButtonBusy(btn, false);
+        }
+
         echoFetch('/api/bonds/' + bondId + '/countdowns', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify({ title: title, event_date: eventDate })
         }).then(function (r) { return r.json(); }).then(function (d) {
             if (d.success) {
+                release();
                 if (titleInput) titleInput.value = '';
                 if (dateInput) dateInput.value = '';
                 hideAddCountdownForm(bondId);
                 loadCountdowns(bondId);
-                if (window.showCustomToast) showCustomToast('Countdown added! ⏳', 'success');
-            } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+                loadCalendar(bondId);
+                if (window.showCustomToast) showCustomToast('Countdown added.', 'success');
+            } else {
+                release();
+                if (window.showCustomAlert) showCustomAlert(d.error || 'Could not add this countdown.', 'danger');
+            }
+        }).catch(function () {
+            release();
+            if (window.showCustomAlert) showCustomAlert('Could not add this countdown. Check your connection and try again.', 'danger');
         });
     }
 
@@ -7926,8 +8013,11 @@
         }).then(r => r.json()).then(d => {
             if (d.success) {
                 loadCountdowns(bondId);
+                loadCalendar(bondId);
                 if (window.showCustomToast) showCustomToast('Countdown removed.', 'success');
-            } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+            } else if (window.showCustomAlert) showCustomAlert(d.error || 'Could not remove this countdown.', 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not remove this countdown. Check your connection and try again.', 'danger');
         });
     }
 
@@ -8202,7 +8292,11 @@
                     '<button onclick="deleteCalendarEvent(\'' + ev.id + '\', \'' + bondId + '\')" style="background:none; border:none; color:#c62828; cursor:pointer; font-size:0.8rem; padding:0.2rem;" title="Delete event">&times;</button>' +
                     '</div>';
             } else if (ev.source === 'countdown') {
-                actionsHtml = '<button class="btn btn-bond-secondary" style="font-size:0.7rem; padding:0.15rem 0.4rem;" onclick="promoteCountdownToEvent(\'' + ev.id + '\', \'' + bondId + '\')"><i class="fas fa-calendar-plus"></i> Promote to Event</button>';
+                if (ev.promoted_event_id) {
+                    actionsHtml = '<span style="font-size:0.7rem; color:var(--text-muted);">Added to calendar</span>';
+                } else {
+                    actionsHtml = '<button class="btn btn-bond-secondary" style="font-size:0.7rem; padding:0.15rem 0.4rem;" onclick="promoteCountdownToEvent(this, \'' + ev.id + '\', \'' + bondId + '\')"><i class="fas fa-calendar-plus" aria-hidden="true"></i> Promote to Event</button>';
+                }
             }
 
             var rsvpBlock = '';
@@ -8293,7 +8387,10 @@
         if (form) form.style.display = 'none';
     }
 
-    function saveCalendarEvent(bondId) {
+    function saveCalendarEvent(bondId, btn) {
+        var lockKey = 'calendar-save:' + bondId;
+        if (bondActionLocks[lockKey]) return;
+
         var editId = (document.getElementById('event-edit-id-' + bondId) || {}).value;
         var title = (document.getElementById('event-title-input-' + bondId) || {}).value || '';
         var date = (document.getElementById('event-date-input-' + bondId) || {}).value || '';
@@ -8328,18 +8425,31 @@
         var url = editId ? ('/api/bonds/calendar/events/' + editId) : ('/api/bonds/' + bondId + '/calendar/events');
         var method = editId ? 'PUT' : 'POST';
 
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, 'Saving');
+
+        function release() {
+            delete bondActionLocks[lockKey];
+            if (btn) setButtonBusy(btn, false);
+        }
+
         echoFetch(url, {
             method: method,
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify(payload)
         }).then(function (r) { return r.json(); }).then(function (d) {
             if (d.success) {
+                release();
                 hideAddEventForm(bondId);
                 loadCalendar(bondId);
-                if (window.showCustomToast) showCustomToast(editId ? 'Event updated!' : 'Event created! 📅', 'success');
-            } else if (window.showCustomAlert) {
-                showCustomAlert(d.error || 'Failed to save event', 'danger');
+                if (window.showCustomToast) showCustomToast(editId ? 'Event updated.' : 'Event created.', 'success');
+            } else {
+                release();
+                if (window.showCustomAlert) showCustomAlert(d.error || 'Could not save this event.', 'danger');
             }
+        }).catch(function () {
+            release();
+            if (window.showCustomAlert) showCustomAlert('Could not save this event. Check your connection and try again.', 'danger');
         });
     }
 
@@ -8380,17 +8490,34 @@
         });
     }
 
-    function promoteCountdownToEvent(countdownId, bondId) {
+    function promoteCountdownToEvent(btn, countdownId, bondId) {
+        var lockKey = 'countdown-promote:' + countdownId;
+        if (bondActionLocks[lockKey]) return;
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, 'Promoting');
+
+        function release() {
+            delete bondActionLocks[lockKey];
+            if (btn) setButtonBusy(btn, false);
+        }
+
         echoFetch('/api/bonds/countdowns/' + countdownId + '/promote-to-event', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken }
         }).then(function (r) { return r.json(); }).then(function (d) {
             if (d.success) {
+                release();
                 loadCalendar(bondId);
-                if (window.showCustomToast) showCustomToast('Countdown promoted to calendar event!', 'success');
-            } else if (window.showCustomAlert) {
-                showCustomAlert(d.error || 'Failed to promote countdown', 'danger');
+                if (window.showCustomToast) {
+                    showCustomToast(d.already_promoted ? 'Already on your calendar.' : 'Added to calendar.', 'success');
+                }
+                return;
             }
+            release();
+            if (window.showCustomAlert) showCustomAlert(d.error || 'Could not add this countdown to the calendar.', 'danger');
+        }).catch(function () {
+            release();
+            if (window.showCustomAlert) showCustomAlert('Could not add this countdown to the calendar. Check your connection and try again.', 'danger');
         });
     }
 

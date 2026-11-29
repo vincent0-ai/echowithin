@@ -2039,6 +2039,7 @@ def api_bond_goal_create(bond_id):
         )
 
         _on_bond_action(bond_doc, 'goals', current_user.id)
+        _invalidate_bond_calendar_cache(bond_id)
 
         return jsonify({'success': True, 'goal_id': str(result.inserted_id)})
 
@@ -2086,6 +2087,7 @@ def api_bond_goal_approve(goal_id):
             tag=f'bond-goal-approved-{goal_id}'
         )
 
+        _invalidate_bond_calendar_cache(goal['bond_id'])
         return jsonify({'success': True})
 
     except Exception as e:
@@ -2255,6 +2257,7 @@ def api_bond_goal_edit(goal_id):
             tag=f'bond-goal-edit-{goal_id}'
         )
 
+        _invalidate_bond_calendar_cache(bond_id)
         return jsonify({'success': True})
 
     except Exception as e:
@@ -2357,6 +2360,7 @@ def api_bond_goal_complete(goal_id):
             tag=f'bond-goal-complete-{goal_id}'
         )
 
+        _invalidate_bond_calendar_cache(goal['bond_id'])
         return jsonify({'success': True})
 
     except Exception as e:
@@ -2402,6 +2406,7 @@ def api_bond_goal_abandon(goal_id):
             tag=f'bond-goal-abandon-{goal_id}'
         )
 
+        _invalidate_bond_calendar_cache(goal['bond_id'])
         return jsonify({'success': True})
 
     except Exception as e:
@@ -2436,6 +2441,7 @@ def api_bond_goal_delete(goal_id):
             'by_username': current_user.username
         }, room=f"user_{partner_id}")
 
+        _invalidate_bond_calendar_cache(goal['bond_id'])
         return jsonify({'success': True})
 
     except Exception as e:
@@ -2481,6 +2487,7 @@ def api_bond_goal_reactivate(goal_id):
             tag=f'bond-goal-reactivate-{goal_id}'
         )
 
+        _invalidate_bond_calendar_cache(goal['bond_id'])
         return jsonify({'success': True})
 
     except Exception as e:
@@ -2566,6 +2573,7 @@ def api_bond_goal_restart(goal_id):
             tag=f'bond-goal-restart-{result.inserted_id}'
         )
 
+        _invalidate_bond_calendar_cache(bond_id)
         return jsonify({'success': True, 'goal_id': str(result.inserted_id)})
 
     except Exception as e:
@@ -5226,6 +5234,7 @@ def api_bond_countdown_create(bond_id):
         )
 
         _on_bond_action(bond_doc, 'countdowns', current_user.id)
+        _invalidate_bond_calendar_cache(bond_id)
 
         return jsonify({
             'success': True,
@@ -5267,6 +5276,8 @@ def api_bond_countdown_delete(countdown_id):
             'bond_id': bond_id,
             'by_username': current_user.username
         }, room=f"user_{partner_id}")
+
+        _invalidate_bond_calendar_cache(bond_id)
 
         return jsonify({'success': True})
 
@@ -5499,7 +5510,8 @@ def _get_aggregated_bond_calendar(bond_doc, start_date_str, end_date_str, curren
                 'badge_status': color,
                 'diff_days': diff_days,
                 'created_by': str(c.get('created_by', '')),
-                'created_at': _format_datetime(c.get('created_at'))
+                'created_at': _format_datetime(c.get('created_at')),
+                'promoted_event_id': str(c['promoted_event_id']) if c.get('promoted_event_id') else None
             })
 
     # 3. Mutual Goals with Deadlines
@@ -5936,6 +5948,14 @@ def api_bond_calendar_delete_event(event_id):
             {'$set': {'archived': True, 'updated_at': datetime.datetime.now(datetime.timezone.utc)}}
         )
 
+        # Releasing the countdown claim lets the user promote it again.
+        source_countdown_id = ev.get('source_countdown_id')
+        if source_countdown_id:
+            m.bond_countdowns_conf.update_one(
+                {'_id': source_countdown_id, 'promoted_event_id': ev['_id']},
+                {'$unset': {'promoted_event_id': '', 'promoted_at': ''}},
+            )
+
         partner_id = _get_partner_id_from_bond(bond_doc, user_id_str)
         m.socketio.emit('bond_calendar_updated', {
             'bond_id': bond_id,
@@ -6036,10 +6056,18 @@ def api_bond_calendar_event_rsvp(event_id):
 @bp.route('/api/bonds/countdowns/<countdown_id>/promote-to-event', methods=['POST'])
 @login_required
 def api_bond_countdown_promote_to_event(countdown_id):
-    """Promote an existing countdown into a full shared calendar event."""
+    """Promote an existing countdown into a full shared calendar event.
+
+    Idempotent: the countdown is claimed atomically before the event is
+    inserted, so double-clicks and network retries return the same event
+    instead of creating duplicates.
+    """
     import main as m
     try:
-        countdown = m.bond_countdowns_conf.find_one({'_id': ObjectId(countdown_id)})
+        if not ObjectId.is_valid(countdown_id):
+            return jsonify({'error': 'Countdown not found'}), 404
+        countdown_oid = ObjectId(countdown_id)
+        countdown = m.bond_countdowns_conf.find_one({'_id': countdown_oid, 'archived': {'$ne': True}})
         if not countdown:
             return jsonify({'error': 'Countdown not found'}), 404
 
@@ -6051,6 +6079,33 @@ def api_bond_countdown_promote_to_event(countdown_id):
         user_id_str = str(current_user.id)
         if not _is_bond_participant(bond_doc, user_id_str):
             return jsonify({'error': 'Not authorized'}), 403
+
+        ev_date = countdown.get('event_date')
+        if isinstance(ev_date, datetime.datetime):
+            start_date_str = ev_date.date().isoformat()
+        else:
+            start_date_str = str(ev_date)[:10]
+
+        title = m.decrypt_bond_data(countdown.get('title', ''), bond_id) if countdown.get('encrypted') else countdown.get('title', '')
+
+        existing_event_id = countdown.get('promoted_event_id')
+        if existing_event_id:
+            existing_event = m.bond_events_conf.find_one({
+                '_id': existing_event_id,
+                'bond_id': ObjectId(bond_id),
+                'archived': {'$ne': True},
+            })
+            if existing_event:
+                return jsonify({
+                    'success': True,
+                    'event_id': str(existing_event_id),
+                    'title': title,
+                    'already_promoted': True,
+                })
+            m.bond_countdowns_conf.update_one(
+                {'_id': countdown_oid, 'promoted_event_id': existing_event_id},
+                {'$unset': {'promoted_event_id': '', 'promoted_at': ''}},
+            )
 
         user_doc = m.users_conf.find_one({'_id': ObjectId(current_user.id)})
         tier = m.get_user_tier(user_doc)
@@ -6065,22 +6120,32 @@ def api_bond_countdown_promote_to_event(countdown_id):
         data = request.get_json(silent=True) or {}
         time_str = (data.get('time') or '').strip()[:5]
         note = (data.get('note') or '').strip()[:1000]
-
-        ev_date = countdown.get('event_date')
-        if isinstance(ev_date, datetime.datetime):
-            start_date_str = ev_date.date().isoformat()
-        else:
-            start_date_str = str(ev_date)[:10]
-
-        title = m.decrypt_bond_data(countdown.get('title', ''), bond_id) if countdown.get('encrypted') else countdown.get('title', '')
         if not note:
             note = "Promoted from shared countdown"
 
         now_utc = datetime.datetime.now(datetime.timezone.utc)
+        new_event_id = ObjectId()
+        claim = m.bond_countdowns_conf.update_one(
+            {'_id': countdown_oid, 'promoted_event_id': None},
+            {'$set': {'promoted_event_id': new_event_id, 'promoted_at': now_utc}},
+        )
+        if claim.modified_count == 0:
+            latest = m.bond_countdowns_conf.find_one({'_id': countdown_oid}, {'promoted_event_id': 1})
+            claimed_id = latest.get('promoted_event_id') if latest else None
+            if claimed_id:
+                return jsonify({
+                    'success': True,
+                    'event_id': str(claimed_id),
+                    'title': title,
+                    'already_promoted': True,
+                })
+            return jsonify({'error': 'Could not promote this countdown. Try again.'}), 409
+
         encrypted_title = m.encrypt_bond_data(title, bond_id)
         encrypted_note = m.encrypt_bond_data(note, bond_id) if note else ''
 
         event_doc = {
+            '_id': new_event_id,
             'bond_id': ObjectId(bond_id),
             'title': encrypted_title,
             'start_date': start_date_str,
@@ -6092,6 +6157,7 @@ def api_bond_countdown_promote_to_event(countdown_id):
             'goal_id': None,
             'surprise': False,
             'reveal_date': None,
+            'source_countdown_id': countdown_oid,
             'created_by': ObjectId(user_id_str),
             'created_at': now_utc,
             'updated_at': now_utc,
@@ -6099,19 +6165,28 @@ def api_bond_countdown_promote_to_event(countdown_id):
             'encrypted': True,
             'rsvps': {user_id_str: 'accepted'}
         }
-        res = m.bond_events_conf.insert_one(event_doc)
+        try:
+            m.bond_events_conf.insert_one(event_doc)
+        except Exception:
+            m.bond_countdowns_conf.update_one(
+                {'_id': countdown_oid, 'promoted_event_id': new_event_id},
+                {'$unset': {'promoted_event_id': '', 'promoted_at': ''}},
+            )
+            raise
+
+        _invalidate_bond_calendar_cache(bond_id)
 
         partner_id = _get_partner_id_from_bond(bond_doc, user_id_str)
         m.socketio.emit('bond_calendar_updated', {
             'bond_id': bond_id,
             'action': 'create',
-            'event_id': str(res.inserted_id),
+            'event_id': str(new_event_id),
             'by_username': current_user.username
         }, room=f"user_{partner_id}")
 
         _on_bond_action(bond_doc, 'calendar', current_user.id)
 
-        return jsonify({'success': True, 'event_id': str(res.inserted_id), 'title': title})
+        return jsonify({'success': True, 'event_id': str(new_event_id), 'title': title})
     except Exception as e:
         current_app.logger.error(f"Promote countdown error: {e}")
         return jsonify({'error': 'Failed to promote countdown'}), 500

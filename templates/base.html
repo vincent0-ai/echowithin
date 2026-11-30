@@ -698,7 +698,9 @@
          * Usage: window.echoFetch(url, options)
          *   - Same signature as native fetch()
          *   - Automatically injects X-CSRFToken header for non-GET requests
-         *   - Retries up to 2 times on network errors and 502/503/504
+         *   - Retries idempotent requests (GET/HEAD/OPTIONS) on network errors and 502/503/504
+         *   - Never retries writes automatically: a committed POST/PUT/DELETE whose
+         *     response was lost would otherwise be duplicated
          *   - Refreshes CSRF token before each retry
          *   - Shows/hides connection lost banner
          *
@@ -707,6 +709,8 @@
         window.echoFetch = function(url, options) {
             options = options || {};
             var attempt = 0;
+            var method = (options.method || 'GET').toUpperCase();
+            var retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
 
             function injectCsrf(opts) {
                 // Only inject for non-GET requests, skip if caller already set it
@@ -730,7 +734,7 @@
             function doFetch() {
                 injectCsrf(options);
                 return fetch(url, options).then(function(response) {
-                    if (isRetryable(null, response) && attempt < MAX_RETRIES) {
+                    if (retryable && isRetryable(null, response) && attempt < MAX_RETRIES) {
                         attempt++;
                         showOfflineBanner();
                         return refreshCsrf().then(function() {
@@ -742,7 +746,7 @@
                     hideOfflineBanner();
                     return response;
                 }).catch(function(err) {
-                    if (attempt < MAX_RETRIES) {
+                    if (retryable && attempt < MAX_RETRIES) {
                         attempt++;
                         showOfflineBanner();
                         return refreshCsrf().then(function() {

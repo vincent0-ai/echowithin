@@ -12,13 +12,36 @@ from cachetools import TTLCache
 
 # In-memory TTL cache for aggregated bond calendar payloads (invalidated on event mutations)
 _bond_calendar_cache = TTLCache(maxsize=512, ttl=60)
+_bond_calendar_cache_generation = 0
+_BOND_CALENDAR_GENERATION_KEY = 'bond_calendar_generation'
+
+
+def _bond_calendar_cache_namespace():
+    """Shared generation counter so one worker's invalidation reaches the others."""
+    import main as m
+    redis_cache = getattr(m, 'redis_cache', None)
+    if redis_cache:
+        try:
+            value = redis_cache.get(_BOND_CALENDAR_GENERATION_KEY)
+            if value is not None:
+                return value.decode() if isinstance(value, bytes) else str(value)
+        except Exception:
+            pass
+    return str(_bond_calendar_cache_generation)
+
 
 def _invalidate_bond_calendar_cache(bond_id):
     """Purge cached calendar calculations for a bond when events/goals/countdowns mutate."""
-    prefix = f"{str(bond_id)}:"
-    keys = [k for k in list(_bond_calendar_cache.keys()) if k.startswith(prefix)]
-    for k in keys:
-        _bond_calendar_cache.pop(k, None)
+    global _bond_calendar_cache_generation
+    _bond_calendar_cache_generation += 1
+    _bond_calendar_cache.clear()
+    import main as m
+    redis_cache = getattr(m, 'redis_cache', None)
+    if redis_cache:
+        try:
+            redis_cache.incr(_BOND_CALENDAR_GENERATION_KEY)
+        except Exception:
+            pass
 
 def _send_push_async(m, user_id_str, title, body, url=None, tag=None, extra_data=None, category=None):
     """Dispatch push notification asynchronously via RQ worker if available, avoiding blocking the HTTP request."""
@@ -2075,6 +2098,7 @@ def api_bond_goal_approve(goal_id):
 
         proposer_id = str(goal['proposed_by'])
         m.socketio.emit('bond_goal_approved', {
+            'bond_id': str(goal['bond_id']),
             'goal_id': goal_id,
             'approved_by': current_user.username
         }, room=f"user_{proposer_id}")
@@ -2145,6 +2169,7 @@ def api_bond_goal_checkin(goal_id):
         # Notify partner
         partner_id = _get_partner_id_from_bond(bond, str(current_user.id))
         m.socketio.emit('bond_checkin', {
+            'bond_id': str(goal['bond_id']),
             'goal_id': goal_id,
             'by_username': current_user.username,
             'value': value,
@@ -2302,6 +2327,7 @@ def api_bond_goal_milestone_toggle(goal_id, idx):
 
         partner_id = _get_partner_id_from_bond(bond, str(current_user.id))
         m.socketio.emit('bond_milestone_toggled', {
+            'bond_id': str(bond['_id']),
             'goal_id': goal_id,
             'milestone_idx': idx,
             'completed': ms['completed'],
@@ -2347,6 +2373,7 @@ def api_bond_goal_complete(goal_id):
         partner_id = _get_partner_id_from_bond(bond, str(current_user.id))
         goal_title = m.decrypt_bond_data(goal.get('title', ''), goal['bond_id'])
         m.socketio.emit('bond_goal_completed', {
+            'bond_id': str(goal['bond_id']),
             'goal_id': goal_id,
             'title': goal_title,
             'completed_by': current_user.username
@@ -2393,6 +2420,7 @@ def api_bond_goal_abandon(goal_id):
         partner_id = _get_partner_id_from_bond(bond, str(current_user.id))
         goal_title = m.decrypt_bond_data(goal.get('title', ''), goal['bond_id'])
         m.socketio.emit('bond_goal_abandoned', {
+            'bond_id': str(goal['bond_id']),
             'goal_id': goal_id,
             'title': goal_title,
             'by_username': current_user.username
@@ -2436,6 +2464,7 @@ def api_bond_goal_delete(goal_id):
         partner_id = _get_partner_id_from_bond(bond, str(current_user.id))
         goal_title = m.decrypt_bond_data(goal.get('title', ''), goal['bond_id'])
         m.socketio.emit('bond_goal_deleted', {
+            'bond_id': str(goal['bond_id']),
             'goal_id': goal_id,
             'title': goal_title,
             'by_username': current_user.username
@@ -2474,6 +2503,7 @@ def api_bond_goal_reactivate(goal_id):
         partner_id = _get_partner_id_from_bond(bond, str(current_user.id))
         goal_title = m.decrypt_bond_data(goal.get('title', ''), goal['bond_id'])
         m.socketio.emit('bond_goal_reactivated', {
+            'bond_id': str(goal['bond_id']),
             'goal_id': goal_id,
             'title': goal_title,
             'by_username': current_user.username
@@ -5655,7 +5685,7 @@ def api_bond_calendar_get(bond_id):
         start_date = request.args.get('start', '').strip()
         end_date = request.args.get('end', '').strip()
 
-        cache_key = f"{bond_id}:{user_id_str}:{start_date}:{end_date}"
+        cache_key = f"{_bond_calendar_cache_namespace()}:{bond_id}:{user_id_str}:{start_date}:{end_date}"
         calendar_data = _bond_calendar_cache.get(cache_key)
         if calendar_data is None:
             calendar_data = _get_aggregated_bond_calendar(bond_doc, start_date, end_date, current_user.id)

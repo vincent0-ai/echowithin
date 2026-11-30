@@ -3375,6 +3375,17 @@
         }
     }
 
+    // Prevents duplicate writes from double clicks or retries while one is in flight.
+    function bondActionFetch(lockKey, url, options, btn, busyLabel) {
+        if (bondActionLocks[lockKey]) return null;
+        bondActionLocks[lockKey] = true;
+        setButtonBusy(btn, true, busyLabel);
+        return echoFetch(url, options).finally(function () {
+            delete bondActionLocks[lockKey];
+            setButtonBusy(btn, false);
+        });
+    }
+
     // ========================================================================
     // CORE OFFLINE BONDS STORAGE & CACHING SYSTEM
     // ========================================================================
@@ -3941,11 +3952,11 @@
         }
 
         let editForm = '<div class="goal-edit-form" id="edit-goal-' + g.id + '">' +
-            '<input type="text" id="edit-goal-title-' + g.id + '" value="' + escHtml(g.title).replace(/"/g, '&quot;') + '" placeholder="Title">' +
+            '<input type="text" id="edit-goal-title-' + g.id + '" value="' + escapeAttr(g.title) + '" placeholder="Title">' +
             '<textarea id="edit-goal-desc-' + g.id + '" placeholder="Description">' + escHtml(g.description || '') + '</textarea>' +
             '<div style="display:flex;gap:0.4rem;margin-bottom:0.4rem;">' +
             '<input type="number" id="edit-goal-target-' + g.id + '" value="' + (g.target_value || '') + '" placeholder="Target" style="flex:1;">' +
-            '<input type="text" id="edit-goal-unit-' + g.id + '" value="' + escHtml(g.unit || '').replace(/"/g, '&quot;') + '" placeholder="Unit" style="flex:1;">' +
+            '<input type="text" id="edit-goal-unit-' + g.id + '" value="' + escapeAttr(g.unit || '') + '" placeholder="Unit" style="flex:1;">' +
             '</div>' +
             '<input type="date" id="edit-goal-deadline-' + g.id + '" value="' + (g.deadline ? new Date(g.deadline).toISOString().split('T')[0] : '') + '">' +
             '<div style="display:flex;gap:0.4rem;justify-content:flex-end;">' +
@@ -3973,6 +3984,15 @@
         const d = document.createElement('div');
         d.textContent = s || '';
         return d.innerHTML;
+    }
+
+    // escHtml leaves quotes intact, so attribute values need their own encoder.
+    function escapeAttr(s) {
+        return escHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function openTimelinePhoto(el) {
+        if (el && el.dataset.url && window.openLightbox) openLightbox(el.dataset.url);
     }
 
     function nl2br(s) {
@@ -4060,12 +4080,16 @@
     }
 
     function approveGoal(goalId, bondId) {
-        echoFetch('/api/bonds/goals/' + goalId + '/approve', {
+        var req = bondActionFetch('goal-approve:' + goalId, '/api/bonds/goals/' + goalId + '/approve', {
             method: 'POST',
             headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) { loadGoals(bondId); if (window.showCustomToast) showCustomToast('Goal approved!', 'success'); }
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not approve this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4107,11 +4131,15 @@
     }
 
     function toggleMilestone(goalId, idx) {
-        echoFetch('/api/bonds/goals/' + goalId + '/milestone/' + idx + '/toggle', {
+        var req = bondActionFetch('goal-milestone:' + goalId + ':' + idx, '/api/bonds/goals/' + goalId + '/milestone/' + idx + '/toggle', {
             method: 'POST',
             headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (!d.success && window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not update this milestone. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4123,11 +4151,15 @@
         } else doCompleteGoal(goalId, bondId);
     }
     function doCompleteGoal(goalId, bondId) {
-        echoFetch('/api/bonds/goals/' + goalId + '/complete', {
+        var req = bondActionFetch('goal-complete:' + goalId, '/api/bonds/goals/' + goalId + '/complete', {
             method: 'POST', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) { loadGoals(bondId); if (window.showCustomToast) showCustomToast('Goal completed!', 'success'); }
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not complete this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4139,11 +4171,15 @@
         } else doAbandonGoal(goalId, bondId);
     }
     function doAbandonGoal(goalId, bondId) {
-        echoFetch('/api/bonds/goals/' + goalId + '/abandon', {
+        var req = bondActionFetch('goal-abandon:' + goalId, '/api/bonds/goals/' + goalId + '/abandon', {
             method: 'POST', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) { loadGoals(bondId); }
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not update this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4160,15 +4196,19 @@
         const deadlineVal = document.getElementById('edit-goal-deadline-' + goalId).value;
         const deadline = deadlineVal ? new Date(deadlineVal).toISOString() : null;
 
-        echoFetch('/api/bonds/goals/' + goalId + '/edit', {
+        var req = bondActionFetch('goal-edit:' + goalId, '/api/bonds/goals/' + goalId + '/edit', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify({ title, description, target_value, unit, deadline })
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) {
                 loadGoals(bondId);
                 if (window.showCustomToast) showCustomToast('Goal updated!', 'success');
             } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not update this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4180,11 +4220,15 @@
         } else doDeleteGoal(goalId, bondId);
     }
     function doDeleteGoal(goalId, bondId) {
-        echoFetch('/api/bonds/goals/' + goalId + '/delete', {
+        var req = bondActionFetch('goal-delete:' + goalId, '/api/bonds/goals/' + goalId + '/delete', {
             method: 'POST', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) { loadGoals(bondId); if (window.showCustomToast) showCustomToast('Goal deleted.', 'success'); }
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not delete this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4196,11 +4240,15 @@
         } else doReactivateGoal(goalId, bondId);
     }
     function doReactivateGoal(goalId, bondId) {
-        echoFetch('/api/bonds/goals/' + goalId + '/reactivate', {
+        var req = bondActionFetch('goal-reactivate:' + goalId, '/api/bonds/goals/' + goalId + '/reactivate', {
             method: 'POST', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) { loadGoals(bondId); if (window.showCustomToast) showCustomToast('Goal reactivated!', 'success'); }
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not reactivate this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4212,11 +4260,15 @@
         } else doRestartGoal(goalId, bondId);
     }
     function doRestartGoal(goalId, bondId) {
-        echoFetch('/api/bonds/goals/' + goalId + '/restart', {
+        var req = bondActionFetch('goal-restart:' + goalId, '/api/bonds/goals/' + goalId + '/restart', {
             method: 'POST', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) { loadGoals(bondId); if (window.showCustomToast) showCustomToast('Goal restarted as a new proposal!', 'success'); }
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not restart this goal. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4375,11 +4427,15 @@
         } else doDeleteEntry(entryId, bondId);
     }
     function doDeleteEntry(entryId, bondId) {
-        echoFetch('/api/bonds/journal/' + entryId, {
+        var req = bondActionFetch('journal-delete:' + entryId, '/api/bonds/journal/' + entryId, {
             method: 'DELETE', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) loadJournal(bondId);
             else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not delete this entry. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4407,25 +4463,31 @@
         const input = document.getElementById('journal-edit-input-' + entryId);
         const content = input ? input.value.trim() : '';
         if (!content) { if (window.showCustomAlert) showCustomAlert('Content cannot be empty.', 'danger'); return; }
-        echoFetch('/api/bonds/journal/' + entryId + '/edit', {
+        var req = bondActionFetch('journal-edit:' + entryId, '/api/bonds/journal/' + entryId + '/edit', {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify({ content })
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) {
                 loadJournal(bondId);
                 if (window.showCustomToast) showCustomToast('Entry updated!', 'success');
             } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not update this entry. Check your connection and try again.', 'danger');
         });
     }
 
     // --- Bond Actions ---
     function respondBond(bondId, action) {
-        echoFetch('/api/bonds/respond/' + bondId, {
+        var req = bondActionFetch('bond-respond:' + bondId, '/api/bonds/respond/' + bondId, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
             body: JSON.stringify({ action })
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) {
                 const card = document.getElementById('pending-' + bondId);
                 if (card) card.remove();
@@ -4436,6 +4498,8 @@
                     if (window.showCustomToast) showCustomToast('Bond request declined.', 'success');
                 }
             } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not respond to this request. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4449,14 +4513,18 @@
         } else doBreakBond(bondId);
     }
     function doBreakBond(bondId) {
-        echoFetch('/api/bonds/break/' + bondId, {
+        var req = bondActionFetch('bond-break:' + bondId, '/api/bonds/break/' + bondId, {
             method: 'POST', headers: { 'X-CSRFToken': csrfToken }
-        }).then(r => r.json()).then(d => {
+        });
+        if (!req) return;
+        req.then(r => r.json()).then(d => {
             if (d.success) {
                 const card = document.getElementById('bond-' + bondId);
                 if (card) card.remove();
                 if (window.showCustomToast) showCustomToast('Bond ended.', 'success');
             } else if (window.showCustomAlert) showCustomAlert(d.error, 'danger');
+        }).catch(function () {
+            if (window.showCustomAlert) showCustomAlert('Could not end this bond. Check your connection and try again.', 'danger');
         });
     }
 
@@ -4740,7 +4808,7 @@
 
         // Missed question catch-up banner (yesterday)
         if (data.missed && data.missed.has_missed && !data.is_archived_bond) {
-            html += '<div class="qotd-catchup-banner" id="qotd-catchup-' + bondId + '" data-date="' + escHtml(data.missed.date) + '">';
+            html += '<div class="qotd-catchup-banner" id="qotd-catchup-' + bondId + '" data-date="' + escapeAttr(data.missed.date) + '">';
             html += '<div class="catchup-header">You missed yesterday\'s question' + (data.missed.partner_answered ? ' — your partner already answered' : '') + '</div>';
             html += '<div class="catchup-question">"' + escHtml(data.missed.question) + '"</div>';
             html += '<div id="catchup-form-' + bondId + '">';
@@ -5427,7 +5495,7 @@
             var fullIdx = photos.findIndex(function (x) { return x.id === m.id; });
             var pSrc = safePhotoUrl(m.thumb_url || m.url);
             var fbSrc = safePhotoUrl(m.url);
-            html += '<img src="' + pSrc + '" class="otd-thumb" alt="' + escHtml(m.title || 'Memory') + '" title="' + escHtml(m.title || 'Memory') + '" onclick="openBondPhotoLightbox(\'' + bondId + '\',' + (fullIdx >= 0 ? fullIdx : 0) + ')" onerror="this.onerror=null; if(this.src!==\'' + fbSrc + '\'){this.src=\'' + fbSrc + '\';}">';
+            html += '<img src="' + escapeAttr(pSrc) + '" class="otd-thumb" alt="' + escapeAttr(m.title || 'Memory') + '" title="' + escapeAttr(m.title || 'Memory') + '" data-fallback="' + escapeAttr(fbSrc) + '" onclick="openBondPhotoLightbox(\'' + bondId + '\',' + (fullIdx >= 0 ? fullIdx : 0) + ')" onerror="this.onerror=null; if(this.dataset.fallback){this.src=this.dataset.fallback;}">';
         });
 
         html += '</div></div>';
@@ -5452,7 +5520,7 @@
         var isCollage = collageState.active && collageState.bondId === bondId;
         var html = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:0.6rem;">';
         photos.forEach(function (p, idx) {
-            var title = p.title ? escHtml(p.title) : 'Untitled';
+            var title = p.title || 'Untitled';
             var dateObj = p.date_taken ? (window.parseServerTime ? window.parseServerTime(p.date_taken) : new Date(p.date_taken)) : null;
             var dateStr = dateObj && !isNaN(dateObj) ? dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
             var catIcon = categoryIcons[p.category] || '📁';
@@ -5479,10 +5547,10 @@
                 html += '<div class="album-pin-badge" title="Pinned Memory"><i class="fas fa-thumbtack"></i></div>';
             }
             html += '<div class="album-cat-badge">' + catIcon + ' ' + escHtml(catLabel) + '</div>';
-            html += '<img src="' + pSrc + '" alt="' + title + '" loading="lazy" decoding="async" onerror="this.onerror=null; if(this.src!==\'' + fbSrc + '\'){this.src=\'' + fbSrc + '\';}else{this.style.opacity=0.3;}">';
+            html += '<img src="' + escapeAttr(pSrc) + '" alt="' + escapeAttr(title) + '" loading="lazy" decoding="async" data-fallback="' + escapeAttr(fbSrc) + '" onerror="this.onerror=null; if(this.dataset.fallback){this.src=this.dataset.fallback;}else{this.style.opacity=0.3;}">';
             html += '<div style="padding:0.4rem 0.5rem;">';
             html += '<div style="display:flex;justify-content:space-between;align-items:center;">';
-            html += '<div style="font-size:0.75rem;font-weight:600;color:var(--text-dark-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">' + title + '</div>';
+            html += '<div style="font-size:0.75rem;font-weight:600;color:var(--text-dark-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;">' + escHtml(title) + '</div>';
             if (reactBadges) html += '<div style="margin-left:4px;flex-shrink:0;">' + reactBadges + '</div>';
             html += '</div>';
             html += '<div style="font-size:0.65rem;color:var(--text-muted);margin-top:2px;">' + (dateStr ? dateStr : 'No date') + ' · ' + escHtml(p.uploaded_by_name) + '</div>';
@@ -5496,7 +5564,7 @@
         var isCollage = collageState.active && collageState.bondId === bondId;
         var html = '<div class="album-polaroid-grid">';
         photos.forEach(function (p, idx) {
-            var title = p.title ? escHtml(p.title) : 'Cherished Memory';
+            var title = p.title || 'Cherished Memory';
             var dateObj = p.date_taken ? (window.parseServerTime ? window.parseServerTime(p.date_taken) : new Date(p.date_taken)) : null;
             var dateStr = dateObj && !isNaN(dateObj) ? dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 
@@ -5520,8 +5588,8 @@
             } else if (p.is_pinned) {
                 html += '<div style="position:absolute;top:2px;right:6px;color:#c62828;font-size:1.1rem;"><i class="fas fa-thumbtack"></i></div>';
             }
-            html += '<img src="' + pSrc + '" alt="' + title + '" loading="lazy" decoding="async" onerror="this.onerror=null; if(this.src!==\'' + fbSrc + '\'){this.src=\'' + fbSrc + '\';}else{this.style.opacity=0.3;}">';
-            html += '<div class="polaroid-caption">' + title + '</div>';
+            html += '<img src="' + escapeAttr(pSrc) + '" alt="' + escapeAttr(title) + '" loading="lazy" decoding="async" data-fallback="' + escapeAttr(fbSrc) + '" onerror="this.onerror=null; if(this.dataset.fallback){this.src=this.dataset.fallback;}else{this.style.opacity=0.3;}">';
+            html += '<div class="polaroid-caption">' + escHtml(title) + '</div>';
             html += '<div class="polaroid-date">' + (dateStr ? dateStr : 'A special moment') + (reactBadges ? ' · ' + reactBadges : '') + '</div>';
             html += '</div>';
         });
@@ -5550,7 +5618,7 @@
             items.forEach(function (item) {
                 var p = item.photo;
                 var idx = item.index;
-                var title = p.title ? escHtml(p.title) : 'Untitled';
+                var title = p.title || 'Untitled';
                 var dtObj = p.date_taken ? (window.parseServerTime ? window.parseServerTime(p.date_taken) : new Date(p.date_taken)) : null;
                 var dayStr = dtObj && !isNaN(dtObj) ? dtObj.toLocaleDateString(undefined, { day: 'numeric', weekday: 'short' }) : '';
                 var catIcon = categoryIcons[p.category] || '📸';
@@ -5568,9 +5636,9 @@
                 } else if (p.is_pinned) {
                     html += '<div class="album-pin-badge"><i class="fas fa-thumbtack"></i></div>';
                 }
-                html += '<img src="' + pSrc + '" alt="' + title + '" loading="lazy" decoding="async" style="height:105px;" onerror="this.onerror=null; if(this.src!==\'' + fbSrc + '\'){this.src=\'' + fbSrc + '\';}else{this.style.opacity=0.3;}">';
+                html += '<img src="' + escapeAttr(pSrc) + '" alt="' + escapeAttr(title) + '" loading="lazy" decoding="async" style="height:105px;" data-fallback="' + escapeAttr(fbSrc) + '" onerror="this.onerror=null; if(this.dataset.fallback){this.src=this.dataset.fallback;}else{this.style.opacity=0.3;}">';
                 html += '<div style="padding:0.35rem 0.45rem;">';
-                html += '<div style="font-size:0.72rem;font-weight:600;color:var(--text-dark-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + title + '</div>';
+                html += '<div style="font-size:0.72rem;font-weight:600;color:var(--text-dark-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escHtml(title) + '</div>';
                 html += '<div style="font-size:0.62rem;color:var(--text-muted);">' + catIcon + ' ' + (dayStr || 'Photo') + '</div>';
                 html += '</div></div>';
             });
@@ -6368,7 +6436,7 @@
             customTracks.forEach(function (t) {
                 var label = '🎶 ' + (t.title || t.filename || 'Custom Track');
                 if (label.length > 25) label = label.substring(0, 22) + '...';
-                html += '<option value="custom:' + escHtml(t.id) + '">' + escHtml(label) + '</option>';
+                html += '<option value="custom:' + escapeAttr(t.id) + '">' + escHtml(label) + '</option>';
             });
         }
 
@@ -6859,8 +6927,8 @@
             var rObj = r.created_at ? (window.parseServerTime ? window.parseServerTime(r.created_at) : new Date(r.created_at)) : null;
             var rDateStr = rObj && !isNaN(rObj) ? ' · ' + rObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
             var hrefUrl = r.link ? r.link.trim() : '';
-            if (hrefUrl && !/^https?:\/\//i.test(hrefUrl) && !hrefUrl.startsWith('//')) {
-                hrefUrl = 'https://' + hrefUrl;
+            if (hrefUrl && !/^https?:\/\//i.test(hrefUrl)) {
+                hrefUrl = 'https://' + hrefUrl.replace(/^\/\//, '');
             }
 
             html += '<div style="padding:0.55rem;background:var(--card-bg);border:1px solid var(--border-color);border-radius:8px;display:flex;align-items:flex-start;gap:0.5rem;">'
@@ -6868,8 +6936,8 @@
                 + '<div style="flex:1;min-width:0;">'
                 + '<div style="font-size:0.85rem;font-weight:600;color:var(--text-dark-color);">' + escHtml(r.title) + '</div>'
                 + (r.note ? '<div style="font-size:0.72rem;color:var(--text-muted);margin-top:0.1rem;">' + escHtml(r.note) + '</div>' : '')
-                + (r.image_url ? '<div style="margin-top:0.3rem;"><img src="' + escHtml(r.image_url) + '" style="max-width:100%;max-height:200px;border-radius:6px;border:1px solid var(--border-color);object-fit:cover;cursor:pointer;" onclick="openRecImageFull(this.src)" alt="Recommendation image"></div>' : '')
-                + (hrefUrl ? '<a href="' + escHtml(hrefUrl) + '" target="_blank" rel="noopener noreferrer" style="font-size:0.68rem;color:var(--primary-color);">Open link</a>' : '');
+                + (r.image_url ? '<div style="margin-top:0.3rem;"><img src="' + escapeAttr(r.image_url) + '" style="max-width:100%;max-height:200px;border-radius:6px;border:1px solid var(--border-color);object-fit:cover;cursor:pointer;" onclick="openRecImageFull(this.src)" alt="Recommendation image"></div>' : '')
+                + (hrefUrl ? '<a href="' + escapeAttr(hrefUrl) + '" target="_blank" rel="noopener noreferrer" style="font-size:0.68rem;color:var(--primary-color);">Open link</a>' : '');
 
             // Shared Reading / Watch Progress block
             var showProgress = ['book', 'show', 'movie', 'podcast', 'game'].indexOf(r.media_type) !== -1 || (r.my_progress && (r.my_progress.current || r.my_progress.total)) || (r.partner_progress && (r.partner_progress.current || r.partner_progress.total));
@@ -7606,7 +7674,7 @@
                 html += '<div style="font-size:0.85rem;color:var(--text-dark-color);">Completed goal: <strong>' + escHtml(item.title) + '</strong></div>';
             } else if (item.type === 'photo') {
                 if (item.title) html += '<div style="font-size:0.82rem;color:var(--text-secondary);">' + escHtml(item.uploader) + ': ' + escHtml(item.title) + '</div>';
-                if (item.url) html += '<img src="' + escHtml(item.url) + '" style="max-width:180px;max-height:140px;border-radius:6px;margin-top:0.2rem;cursor:pointer;" onclick="if(window.openLightbox)openLightbox(\'' + escHtml(item.url) + '\')" loading="lazy">';
+                if (item.url) html += '<img src="' + escapeAttr(item.url) + '" style="max-width:180px;max-height:140px;border-radius:6px;margin-top:0.2rem;cursor:pointer;" onclick="openTimelinePhoto(this)" data-url="' + escapeAttr(item.url) + '" loading="lazy">';
             }
             html += '</div></div>';
         });
@@ -7709,6 +7777,76 @@
             if (window.showCustomToast) showCustomToast(data.by_username + ' updated daily habits!', 'success');
             loadHabits(data.bond_id);
         });
+        socket.on('bond_goal_proposed', function (data) {
+            if (window.showCustomToast) showCustomToast((data.proposed_by || 'Partner') + ' proposed a goal.', 'success');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_goal_approved', function (data) {
+            if (window.showCustomToast) showCustomToast((data.approved_by || 'Partner') + ' approved a goal.', 'success');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_goal_updated', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' updated a goal.', 'info');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_milestone_toggled', function (data) {
+            loadGoals(data.bond_id);
+        });
+        socket.on('bond_checkin', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' logged progress on a goal.', 'info');
+            loadGoals(data.bond_id);
+        });
+        socket.on('bond_goal_completed', function (data) {
+            if (window.showCustomToast) showCustomToast('Goal completed: ' + (data.title || 'shared goal'), 'success');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_goal_abandoned', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' abandoned a goal.', 'info');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_goal_deleted', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' deleted a goal.', 'info');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_goal_reactivated', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' reactivated a goal.', 'success');
+            loadGoals(data.bond_id);
+            loadCalendar(data.bond_id);
+        });
+        socket.on('bond_journal_new', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' wrote in your journal.', 'success');
+            loadJournal(data.bond_id);
+        });
+        socket.on('bond_qotd_reaction', function (data) {
+            loadQotd(data.bond_id);
+        });
+        socket.on('bond_offline_synced', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' synced ' + (data.synced_count || 0) + ' days of activity.', 'success');
+        });
+        socket.on('bond_accepted', function (data) {
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' accepted your bond request.', 'success');
+            setTimeout(function () { location.reload(); }, 1000);
+        });
+        socket.on('bond_declined', function (data) {
+            var card = document.getElementById('pending-' + data.bond_id);
+            if (card) card.remove();
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' declined your bond request.', 'info');
+        });
+        socket.on('bond_broken', function (data) {
+            var card = document.getElementById('bond-' + data.bond_id);
+            if (card) card.remove();
+            if (window.showCustomToast) showCustomToast((data.by_username || 'Partner') + ' ended your bond.', 'info');
+        });
+        socket.on('bond_request_received', function (data) {
+            if (window.showCustomToast) showCustomToast((data.from_username || 'Someone') + ' sent you a bond request.', 'success');
+            setTimeout(function () { location.reload(); }, 1000);
+        });
         // --- Shared Calendar JS ---
         socket.on('bond_calendar_updated', function (data) {
             var msg = '';
@@ -7731,6 +7869,8 @@
         socket.on('bond_countdown_updated', function (data) {
             if (window.showCustomToast) showCustomToast(data.by_username + ' updated countdowns!', 'success');
             loadCountdowns(data.bond_id);
+            loadCalendar(data.bond_id);
+            loadUpcomingGlance(data.bond_id);
         });
         socket.on('bond_album_updated', function (data) {
             if (window.showCustomToast) showCustomToast(data.by_username + ' added a photo to your album!', 'success');
@@ -8223,7 +8363,7 @@
                 if (ev.source === 'countdown') dotColor = '#f59e0b';
                 else if (ev.source === 'goal') dotColor = '#10b981';
                 else if (ev.source === 'anniversary' || ev.source === 'milestone') dotColor = '#f43f5e';
-                dotsHtml += '<span style="width:6px; height:6px; border-radius:50%; background:' + dotColor + ';" title="' + escHtml(ev.title) + '"></span>';
+                dotsHtml += '<span style="width:6px; height:6px; border-radius:50%; background:' + dotColor + ';" title="' + escapeAttr(ev.title) + '"></span>';
             });
             if (dayEvents.length > 4) {
                 dotsHtml += '<span style="font-size:0.6rem; color:var(--text-muted); line-height:6px;">+</span>';
@@ -8281,14 +8421,14 @@
                 sourceBadge = '<span style="font-size:0.7rem; padding:0.1rem 0.4rem; border-radius:10px; background:rgba(244,63,94,0.1); color:#f43f5e;">Anniversary</span>';
             }
 
-            var timeHtml = ev.time ? '<span style="font-size:0.75rem; color:var(--text-muted);"><i class="far fa-clock"></i> ' + ev.time + '</span>' : '';
+            var timeHtml = ev.time ? '<span style="font-size:0.75rem; color:var(--text-muted);"><i class="far fa-clock"></i> ' + escHtml(ev.time) + '</span>' : '';
             var locHtml = ev.location ? '<span style="font-size:0.75rem; color:var(--text-muted);"><i class="fas fa-map-marker-alt"></i> ' + escHtml(ev.location) + '</span>' : '';
-            var recurrenceHtml = (ev.recurrence && ev.recurrence !== 'none') ? '<span style="font-size:0.7rem; color:var(--text-muted);"><i class="fas fa-redo"></i> ' + ev.recurrence + '</span>' : '';
+            var recurrenceHtml = (ev.recurrence && ev.recurrence !== 'none') ? '<span style="font-size:0.7rem; color:var(--text-muted);"><i class="fas fa-redo"></i> ' + escHtml(ev.recurrence) + '</span>' : '';
 
             var actionsHtml = '';
             if (ev.source === 'custom') {
                 actionsHtml = '<div style="display:flex; gap:0.3rem; align-items:center;">' +
-                    '<button onclick="showAddEventForm(\'' + bondId + '\', ' + JSON.stringify(ev).replace(/"/g, '&quot;') + ')" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:0.8rem; padding:0.2rem;" title="Edit event"><i class="fas fa-edit"></i></button>' +
+                    '<button onclick="editCalendarEvent(\'' + ev.id + '\', \'' + bondId + '\')" style="background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:0.8rem; padding:0.2rem;" title="Edit event"><i class="fas fa-edit"></i></button>' +
                     '<button onclick="deleteCalendarEvent(\'' + ev.id + '\', \'' + bondId + '\')" style="background:none; border:none; color:#c62828; cursor:pointer; font-size:0.8rem; padding:0.2rem;" title="Delete event">&times;</button>' +
                     '</div>';
             } else if (ev.source === 'countdown') {
@@ -8325,7 +8465,7 @@
                 '<span style="font-size:1rem;">' + icon + '</span>' +
                 '<strong style="font-size:0.88rem; color:var(--text-dark-color);">' + escHtml(ev.title) + '</strong>' +
                 sourceBadge +
-                (ev.badge_label ? '<span style="font-size:0.75rem; font-weight:600; color:' + (ev.badge_status === 'success' ? 'var(--success-color)' : 'var(--primary-color)') + ';">' + ev.badge_label + '</span>' : '') +
+                (ev.badge_label ? '<span style="font-size:0.75rem; font-weight:600; color:' + (ev.badge_status === 'success' ? 'var(--success-color)' : 'var(--primary-color)') + ';">' + escHtml(ev.badge_label) + '</span>' : '') +
                 '</div>' +
                 '<div style="display:flex; gap:0.6rem; align-items:center; margin-top:0.2rem; flex-wrap:wrap;">' +
                 timeHtml + locHtml + recurrenceHtml +
@@ -8339,6 +8479,13 @@
         });
         html += '</div>';
         listEl.innerHTML = html;
+    }
+
+    function editCalendarEvent(bondId, eventId) {
+        var state = bondCalendarState[bondId];
+        var events = state && state.events ? state.events : [];
+        var ev = events.filter(function (e) { return e.id === eventId; })[0];
+        if (ev) showAddEventForm(bondId, ev);
     }
 
     function showAddEventForm(bondId, editEv, initialDate) {

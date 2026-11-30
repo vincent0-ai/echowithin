@@ -128,6 +128,51 @@ class TestBondCalendarFeedbackContract:
         assert "lockKey = 'journal-create:'" in html
         assert "lockKey = 'goal-checkin:'" in html
 
+    def test_all_write_actions_use_in_flight_guards(self):
+        html = _read('templates/bonds.html')
+        for lock in (
+            "'goal-approve:'",
+            "'goal-milestone:'",
+            "'goal-complete:'",
+            "'goal-abandon:'",
+            "'goal-edit:'",
+            "'goal-delete:'",
+            "'goal-reactivate:'",
+            "'goal-restart:'",
+            "'journal-delete:'",
+            "'journal-edit:'",
+            "'bond-respond:'",
+            "'bond-break:'",
+        ):
+            assert lock in html, f'{lock} must guard its write action'
+
+    def test_attribute_values_use_escape_attr(self):
+        html = _read('templates/bonds.html')
+        assert 'function escapeAttr(s)' in html
+        assert 'JSON.stringify(ev)' not in html, \
+            'calendar edit data must not be serialized into an inline handler'
+        assert 'title="\' + escHtml(ev.title)' not in html
+        assert 'src="\' + escHtml(r.image_url)' not in html
+
+    def test_goal_and_countdown_socket_events_refresh_the_ui(self):
+        html = _read('templates/bonds.html')
+        for event in (
+            'bond_goal_proposed', 'bond_goal_approved', 'bond_goal_updated',
+            'bond_milestone_toggled', 'bond_checkin', 'bond_goal_completed',
+            'bond_goal_abandoned', 'bond_goal_deleted', 'bond_goal_reactivated',
+            'bond_journal_new', 'bond_qotd_reaction', 'bond_accepted',
+            'bond_declined', 'bond_broken', 'bond_request_received',
+        ):
+            assert f"socket.on('{event}'" in html, f'{event} needs a client listener'
+        countdown_block = html.split("socket.on('bond_countdown_updated'", 1)[1].split('});', 1)[0]
+        assert 'loadCalendar(' in countdown_block
+        assert 'loadUpcomingGlance(' in countdown_block
+
+    def test_echo_fetch_retries_only_idempotent_methods(self):
+        html = _read('templates/base.html')
+        assert "var retryable = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';" in html
+        assert 'if (retryable && isRetryable' in html
+
 
 class TestSharedSocketJoin:
     """The global socket may already be connected before a game page binds it.

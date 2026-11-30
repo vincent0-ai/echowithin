@@ -461,6 +461,18 @@ class TestBlogFeedPagination:
         assert str(posts1[0]['_id']) == str(pinned[0]['_id'])
         assert str(pinned[0]['_id']) not in {str(p['_id']) for p in posts2}
 
+    def test_feed_reaches_posts_beyond_the_old_candidate_window(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        posts = _feed_posts(150)
+        _install_feed_mocks(monkeypatch, recent=posts)
+
+        with app.app_context():
+            last_page, page, total_pages, total = blog.get_blog_feed_page('trending', 13)
+
+        assert (page, total_pages, total) == (13, 13, 150)
+        assert len(last_page) == 6
+
     def test_feed_order_is_deterministic(self, app, monkeypatch):
         import blueprints.blog as blog
 
@@ -471,7 +483,7 @@ class TestBlogFeedPagination:
 
         assert [str(p['_id']) for p in first] == [str(p['_id']) for p in second]
 
-    def test_author_soft_cap_demotes_third_post(self, app, monkeypatch):
+    def test_author_balance_demotes_third_post(self, app, monkeypatch):
         import blueprints.blog as blog
 
         now = datetime.datetime.now(datetime.timezone.utc)
@@ -498,6 +510,39 @@ class TestBlogFeedPagination:
 
         order = [str(p['_id']) for p in page]
         assert order.index(str(post_b['_id'])) < order.index(str(posts[2]['_id']))
+
+    def test_author_balance_surfaces_other_authors_before_repeats(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        author_a = ObjectId('507f1f77bcf86cd7994390aa')
+        author_b = ObjectId('507f1f77bcf86cd7994390bb')
+        author_c = ObjectId('507f1f77bcf86cd7994390cc')
+        posts = []
+        for i in range(20):
+            post = _feed_posts(1, now)[0]
+            post['_id'] = ObjectId(f'507f1f77bcf86cd79943{i:04d}'[:24])
+            post['author_id'] = author_a
+            post['author'] = 'author-a'
+            post['likes_count'] = 100 - i
+            posts.append(post)
+        for author_id, author_name, likes in ((author_b, 'author-b', 10), (author_c, 'author-c', 5)):
+            post = _feed_posts(1, now)[0]
+            post['_id'] = ObjectId(f'507f1f77bcf86cd79945{likes:04d}'[:24])
+            post['author_id'] = author_id
+            post['author'] = author_name
+            post['likes_count'] = likes
+            posts.append(post)
+
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            page, _, _, _ = blog.get_blog_feed_page('trending', 1)
+
+        authors = [str(p['author_id']) for p in page]
+        assert authors[0] == str(author_a)
+        assert len(set(authors[:3])) == 3
+        assert str(author_b) in authors[:3]
+        assert str(author_c) in authors[:3]
 
 
 class TestBlogPaginationRoutes:

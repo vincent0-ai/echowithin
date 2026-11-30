@@ -211,11 +211,9 @@ def apply_author_diversity(posts, max_per_author=2, target_count=10):
 
 
 BLOG_FEED_PAGE_SIZE = 12
-FEED_CANDIDATE_RECENT = 60
-FEED_CANDIDATE_ENGAGED = 20
-FEED_CANDIDATE_ARCHIVE = 40
-FEED_CANDIDATE_WINDOW_DAYS = 60
-FEED_AUTHOR_CAP_SOFTEN = 0.35
+# The feed is small enough that every public post should stay reachable through
+# pagination. The cap only protects memory if the archive grows unexpectedly.
+FEED_CANDIDATE_LIMIT = 2000
 
 
 def _feed_sort_key(post):
@@ -232,6 +230,37 @@ def _feed_sort_key(post):
     except (TypeError, ValueError):
         id_rank = 0
     return (-float(post.get('_feed_score') or 0.0), -timestamp_rank, -id_rank)
+
+
+def _balance_by_author(posts):
+    """Interleave authors round-robin so one prolific account cannot fill the feed.
+
+    Posts are expected to be score-sorted. The first post of each author (in
+    score order) appears before any author's second post, which keeps the feed
+    varied without randomizing the order or breaking pagination.
+    """
+    groups = {}
+    author_order = []
+    for post in posts:
+        author_id = str(post.get('author_id') or post.get('author') or '')
+        if author_id not in groups:
+            groups[author_id] = []
+            author_order.append(author_id)
+        groups[author_id].append(post)
+
+    balanced = []
+    round_index = 0
+    while True:
+        added = False
+        for author_id in author_order:
+            group = groups[author_id]
+            if round_index < len(group):
+                balanced.append(group[round_index])
+                added = True
+        if not added:
+            break
+        round_index += 1
+    return balanced
 
 
 def _pagination_window(page, total_pages):
@@ -268,7 +297,7 @@ def _inject_comment_counts(m, posts):
         p['comment_count'] = counts.get(p.get('slug'), 0)
 
 
-def _get_feed_candidate_pool(m, now_utc):
+def _get_feed_candidate_pool(m):
     """DB-heavy candidate gathering, cached briefly and shared across feeds/users.
 
     Returns raw post documents (no scores): scoring and personalization happen per
@@ -288,37 +317,13 @@ def _get_feed_candidate_pool(m, now_utc):
     )
     pinned_ids = [p['_id'] for p in pinned_posts]
 
-    # Candidate pool: recent posts plus active posts from the last 60 days.
-    recent_candidates = list(
+    # Rank the whole public archive, not a recent slice. Posts are rare here, so
+    # limiting the pool used to make older posts unreachable from pagination.
+    candidates = list(
         m.posts_conf.find({'_id': {'$nin': pinned_ids}, **public_filter})
         .sort([('timestamp', -1), ('_id', -1)])
-        .limit(FEED_CANDIDATE_RECENT)
+        .limit(FEED_CANDIDATE_LIMIT)
     )
-    candidate_ids = {p['_id'] for p in recent_candidates}
-    cutoff = now_utc - datetime.timedelta(days=FEED_CANDIDATE_WINDOW_DAYS)
-    top_engaged_older = list(
-        m.posts_conf.find({
-            '_id': {'$nin': list(candidate_ids | set(pinned_ids))},
-            'timestamp': {'$gte': cutoff},
-            '$or': [{'likes_count': {'$gt': 0}}, {'comment_count': {'$gt': 0}}, {'share_count': {'$gt': 0}}],
-            **public_filter
-        }).sort([('likes_count', -1), ('comment_count', -1), ('_id', -1)])
-        .limit(FEED_CANDIDATE_ENGAGED)
-    )
-
-    # Deterministic archive slice so older posts stay reachable without a
-    # per-request random sample that would reshuffle pagination.
-    known_ids = candidate_ids | set(pinned_ids) | {p['_id'] for p in top_engaged_older}
-    archive_sample = list(
-        m.posts_conf.find({
-            '_id': {'$nin': list(known_ids)},
-            'timestamp': {'$lt': cutoff},
-            **public_filter,
-        }).sort([('timestamp', -1), ('_id', -1)])
-        .limit(FEED_CANDIDATE_ARCHIVE)
-    )
-
-    candidates = recent_candidates + top_engaged_older + archive_sample
     _inject_comment_counts(m, candidates)
 
     payload = {'pinned_posts': pinned_posts, 'candidates': candidates}
@@ -330,7 +335,8 @@ def get_blog_feed_page(feed_type='trending', page=1, user=None):
     """Return one server-rendered page of the ranked blog feed.
 
     Ranking uses the same gravity score and personalization boosts as before.
-    The candidate order is deterministic so page N+1 never repeats or skips a
+    Authors are then interleaved round-robin so a prolific account cannot fill
+    the feed. The order is deterministic, so page N+1 never repeats or skips a
     post from page N; randomness, read penalties and pinned-read dropout are
     intentionally not applied here because they reshuffle pagination.
     """
@@ -342,7 +348,7 @@ def get_blog_feed_page(feed_type='trending', page=1, user=None):
         feed_type = 'trending'
 
     now_utc = datetime.datetime.now(datetime.timezone.utc)
-    pool = _get_feed_candidate_pool(m, now_utc)
+    pool = _get_feed_candidate_pool(m)
 
     is_logged_in = bool(user and getattr(user, 'is_authenticated', False) and hasattr(user, 'id'))
     partner_ids = set()
@@ -364,15 +370,7 @@ def get_blog_feed_page(feed_type='trending', page=1, user=None):
         )
         candidates.append(candidate)
     candidates.sort(key=_feed_sort_key)
-
-    # Same soft author cap as the previous sampler, applied deterministically.
-    author_counts = {}
-    for p in candidates:
-        author_id = str(p.get('author_id') or p.get('author') or '')
-        if author_counts.get(author_id, 0) >= 2:
-            p['_feed_score'] *= FEED_AUTHOR_CAP_SOFTEN
-        author_counts[author_id] = author_counts.get(author_id, 0) + 1
-    candidates.sort(key=_feed_sort_key)
+    candidates = _balance_by_author(candidates)
 
     ranked = [dict(p) for p in pool['pinned_posts']] + candidates
     for p in ranked:

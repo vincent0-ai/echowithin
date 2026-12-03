@@ -1,7 +1,7 @@
-from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, send_from_directory, abort, current_app, Response
+from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, send_from_directory, abort, current_app, Response, session, has_request_context
 from flask_login import login_required, current_user
 from bson.objectid import ObjectId
-import datetime, math, json, os, re, hashlib
+import datetime, math, json, os, re, hashlib, random, secrets
 from security import limits, get_client_ip
 from cachetools import TTLCache
 
@@ -148,7 +148,7 @@ def _get_bond_partner_ids(m, user):
 
 
 def calculate_post_gravity_score(post, now_utc, partner_ids=None, user_tag_scores=None, user_author_scores=None):
-    """Computes Hacker News gravity score with partner & interest affinity: Score = EngScore / (AgeInHours + 2)^1.35."""
+    """Score engagement with a nonzero freshness floor and existing affinity boosts."""
     likes = post.get('likes_count', 0) or 0
     comments = post.get('comment_count', 0) or 0
     shares = post.get('share_count', 0) or 0
@@ -164,7 +164,9 @@ def calculate_post_gravity_score(post, now_utc, partner_ids=None, user_tag_score
     else:
         age_hours = 24.0
 
-    gravity_score = eng_points / ((age_hours + 2.0) ** 1.35)
+    age_days = age_hours / 24.0
+    freshness = FEED_FRESHNESS_FLOOR + (1.0 - FEED_FRESHNESS_FLOOR) / (1.0 + age_days / FEED_FRESHNESS_DAYS)
+    gravity_score = max(eng_points, FEED_BASE_SCORE_MIN) * freshness
 
     # 1. Partner boost (+60%)
     author_id_str = str(post.get('author_id', ''))
@@ -210,10 +212,23 @@ def apply_author_diversity(posts, max_per_author=2, target_count=10):
     return selected
 
 
-BLOG_FEED_PAGE_SIZE = 12
 # The feed is small enough that every public post should stay reachable through
 # pagination. The cap only protects memory if the archive grows unexpectedly.
 FEED_CANDIDATE_LIMIT = 2000
+BLOG_FEED_PAGE_SIZE = 15
+FEED_ORDER_TTL_SECONDS = 30 * 60
+FEED_SEEN_TTL_SECONDS = 14 * 24 * 60 * 60
+FEED_SEEN_PENALTY_BASE = 0.6
+FEED_SEEN_PENALTY_FLOOR = 0.15
+FEED_JITTER_MIN = 0.75
+FEED_JITTER_MAX = 1.25
+FEED_FRESHNESS_FLOOR = 0.35
+FEED_FRESHNESS_DAYS = 30.0
+FEED_BASE_SCORE_MIN = 0.01
+FEED_REDISCOVERY_INTERVAL = 4
+FEED_REDISCOVERY_AGE_DAYS = 30
+FEED_NEW_POST_AGE_HOURS = 48
+FEED_AUTHOR_LOOKAHEAD = 20
 
 
 def _feed_sort_key(post):
@@ -233,34 +248,59 @@ def _feed_sort_key(post):
 
 
 def _balance_by_author(posts):
-    """Interleave authors round-robin so one prolific account cannot fill the feed.
-
-    Posts are expected to be score-sorted. The first post of each author (in
-    score order) appears before any author's second post, which keeps the feed
-    varied without randomizing the order or breaking pagination.
-    """
-    groups = {}
-    author_order = []
-    for post in posts:
-        author_id = str(post.get('author_id') or post.get('author') or '')
-        if author_id not in groups:
-            groups[author_id] = []
-            author_order.append(author_id)
-        groups[author_id].append(post)
-
-    balanced = []
-    round_index = 0
-    while True:
-        added = False
-        for author_id in author_order:
-            group = groups[author_id]
-            if round_index < len(group):
-                balanced.append(group[round_index])
-                added = True
-        if not added:
-            break
-        round_index += 1
+    """Limit author runs to two using a bounded look-ahead."""
+    remaining, balanced = list(posts), []
+    while remaining:
+        last = [str(p.get('author_id') or p.get('author') or '') for p in balanced[-2:]]
+        author = str(remaining[0].get('author_id') or remaining[0].get('author') or '')
+        if len(last) == 2 and last[0] == last[1] == author:
+            index = next((i for i, p in enumerate(remaining[1:FEED_AUTHOR_LOOKAHEAD + 1], 1)
+                          if str(p.get('author_id') or p.get('author') or '') != author), None)
+            if index is None:
+                balanced.extend(remaining)
+                break
+            balanced.append(remaining.pop(index))
+        else:
+            balanced.append(remaining.pop(0))
     return balanced
+
+
+def _feed_seed(value=None):
+    return value if value and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', value) else secrets.token_urlsafe(12)
+
+
+def _feed_viewer_id(user):
+    if user and getattr(user, 'is_authenticated', False) and hasattr(user, 'id'):
+        return f'user:{user.id}'
+    if not has_request_context():
+        return 'guest:anonymous'
+    if 'blog_feed_viewer_id' not in session:
+        session['blog_feed_viewer_id'] = secrets.token_urlsafe(24)
+    return f'guest:{session["blog_feed_viewer_id"]}'
+
+
+def _feed_seeded_factor(seed, post_id):
+    digest = hashlib.sha256(f'{seed}:{post_id}'.encode('utf-8')).digest()
+    return random.Random(int.from_bytes(digest[:8], 'big')).uniform(FEED_JITTER_MIN, FEED_JITTER_MAX)
+
+
+def _utc_timestamp(value):
+    return value.replace(tzinfo=datetime.timezone.utc) if value.tzinfo is None else value.astimezone(datetime.timezone.utc)
+
+
+def _insert_rediscovery(posts, seen_counts, now_utc):
+    pool, selected = list(posts), []
+    while pool:
+        if (len(selected) + 1) % FEED_REDISCOVERY_INTERVAL == 0:
+            index = next((i for i, post in enumerate(pool)
+                          if seen_counts.get(str(post.get('_id')), 0) == 0 and post.get('timestamp')
+                          and (now_utc - _utc_timestamp(post['timestamp'])).total_seconds()
+                          >= FEED_REDISCOVERY_AGE_DAYS * 86400), None)
+            if index is not None:
+                selected.append(pool.pop(index))
+                continue
+        selected.append(pool.pop(0))
+    return selected
 
 
 def _pagination_window(page, total_pages):
@@ -331,14 +371,10 @@ def _get_feed_candidate_pool(m):
     return payload
 
 
-def get_blog_feed_page(feed_type='trending', page=1, user=None):
+def get_blog_feed_page(feed_type='trending', page=1, user=None, seed=None):
     """Return one server-rendered page of the ranked blog feed.
 
-    Ranking uses the same gravity score and personalization boosts as before.
-    Authors are then interleaved round-robin so a prolific account cannot fill
-    the feed. The order is deterministic, so page N+1 never repeats or skips a
-    post from page N; randomness, read penalties and pinned-read dropout are
-    intentionally not applied here because they reshuffle pagination.
+    A Redis cached ID order keeps all pages stable for a viewer and seed.
     """
     import main as m
     if not feed_type:
@@ -348,33 +384,103 @@ def get_blog_feed_page(feed_type='trending', page=1, user=None):
         feed_type = 'trending'
 
     now_utc = datetime.datetime.now(datetime.timezone.utc)
-    pool = _get_feed_candidate_pool(m)
+    seed = _feed_seed(seed)
+    viewer_id = _feed_viewer_id(user)
+    redis_client = getattr(m, 'redis_cache', None)
+    redis_available = redis_client is not None
+    order_key = f'blogfeed:order:{viewer_id}:{feed_type}:{seed}'
+    try:
+        cached_ids = redis_client.get(order_key) if redis_client else None
+    except Exception:
+        redis_available = False
+        cached_ids = None
 
+    pool = _get_feed_candidate_pool(m)
+    if not cached_ids:
+        try:
+            pool_posts = pool['pinned_posts'] + pool['candidates']
+            pool_ids = [ObjectId(str(post['_id'])) for post in pool_posts if ObjectId.is_valid(str(post.get('_id')))]
+            public_filter = m.get_public_posts_filter({'_id': {'$in': pool_ids}})
+            visible = {str(post['_id']): post for post in m.posts_conf.find(public_filter)}
+            pool = {
+                'pinned_posts': [post for post in pool['pinned_posts'] if str(post['_id']) in visible],
+                'candidates': [post for post in pool['candidates'] if str(post['_id']) in visible],
+            }
+        except Exception:
+            pool = {'pinned_posts': [], 'candidates': []}
     is_logged_in = bool(user and getattr(user, 'is_authenticated', False) and hasattr(user, 'id'))
     partner_ids = set()
     user_tag_scores = {}
     user_author_scores = {}
-    if feed_type == 'for_you' and is_logged_in:
+    if feed_type == 'for_you' and is_logged_in and redis_available:
         partner_ids = _get_bond_partner_ids(m, user)
         user_tag_scores, user_author_scores = _get_user_interest_profile(m, user)
 
-    # Score per request so personalization is never shared or stale between users.
-    candidates = []
-    for p in pool['candidates']:
-        candidate = dict(p)
-        candidate['_feed_score'] = calculate_post_gravity_score(
-            candidate, now_utc,
-            partner_ids=partner_ids or None,
-            user_tag_scores=user_tag_scores or None,
-            user_author_scores=user_author_scores or None
-        )
-        candidates.append(candidate)
-    candidates.sort(key=_feed_sort_key)
-    candidates = _balance_by_author(candidates)
+    seen_counts = {}
+    if redis_available:
+        try:
+            seen_posts = pool['pinned_posts'] + pool['candidates']
+            pipe = redis_client.pipeline()
+            for post in seen_posts:
+                pipe.get(f'blogfeed:seen:{viewer_id}:{post.get("_id")}')
+            counts = pipe.execute()
+            seen_counts = {str(post.get('_id')): int(count or 0)
+                           for post, count in zip(seen_posts, counts)}
+        except Exception:
+            redis_available = False
+            cached_ids = None
+            seen_counts = {}
+            partner_ids = set()
+            user_tag_scores = {}
+            user_author_scores = {}
 
-    ranked = [dict(p) for p in pool['pinned_posts']] + candidates
-    for p in ranked:
-        p.pop('_feed_score', None)
+    ranked = None
+    if cached_ids:
+        try:
+            if isinstance(cached_ids, str):
+                cached_ids = json.loads(cached_ids)
+            object_ids = [ObjectId(value) for value in cached_ids if ObjectId.is_valid(value)]
+            public_filter = m.get_public_posts_filter({'_id': {'$in': object_ids}})
+            current_posts = list(m.posts_conf.find(public_filter))
+            by_id = {str(post.get('_id')): post for post in current_posts}
+            ranked = [dict(by_id[value]) for value in cached_ids if value in by_id]
+        except Exception:
+            ranked = []
+
+    if ranked is None:
+        candidates = []
+        for post in pool['candidates']:
+            candidate = dict(post)
+            score = calculate_post_gravity_score(
+                candidate, now_utc,
+                partner_ids=partner_ids or None,
+                user_tag_scores=user_tag_scores or None,
+                user_author_scores=user_author_scores or None
+            )
+            post_id = str(candidate.get('_id'))
+            count = seen_counts.get(post_id, 0) if redis_available else 0
+            score *= max(FEED_SEEN_PENALTY_FLOOR, FEED_SEEN_PENALTY_BASE ** count)
+            score *= _feed_seeded_factor(seed, post_id)
+            candidate['_feed_score'] = max(score, FEED_BASE_SCORE_MIN)
+            candidates.append(candidate)
+        candidates.sort(key=_feed_sort_key)
+        fresh = [p for p in candidates if seen_counts.get(str(p.get('_id')), 0) == 0
+                 and p.get('timestamp') and 0 <= (now_utc - _utc_timestamp(p['timestamp'])).total_seconds()
+                 < FEED_NEW_POST_AGE_HOURS * 3600]
+        fresh.sort(key=lambda post: -_utc_timestamp(post['timestamp']).timestamp())
+        fresh_ids = {str(p.get('_id')) for p in fresh}
+        candidates = fresh + [p for p in candidates if str(p.get('_id')) not in fresh_ids]
+        candidates = _insert_rediscovery(candidates, seen_counts, now_utc)
+        candidates = _balance_by_author(candidates)
+        ranked = [dict(p) for p in pool['pinned_posts']] + candidates
+        for post in ranked:
+            post.pop('_feed_score', None)
+        if redis_available:
+            try:
+                redis_client.setex(order_key, FEED_ORDER_TTL_SECONDS,
+                                   json.dumps([str(post.get('_id')) for post in ranked]))
+            except Exception:
+                redis_available = False
 
     total_posts = len(ranked)
     total_pages = max(1, math.ceil(total_posts / BLOG_FEED_PAGE_SIZE))
@@ -386,6 +492,16 @@ def get_blog_feed_page(feed_type='trending', page=1, user=None):
 
     start = (page - 1) * BLOG_FEED_PAGE_SIZE
     page_posts = ranked[start:start + BLOG_FEED_PAGE_SIZE]
+    if redis_available:
+        try:
+            pipe = redis_client.pipeline()
+            for post in page_posts:
+                seen_key = f'blogfeed:seen:{viewer_id}:{post.get("_id")}'
+                pipe.incr(seen_key)
+                pipe.expire(seen_key, FEED_SEEN_TTL_SECONDS)
+            pipe.execute()
+        except Exception:
+            pass
     with current_app.app_context():
         prepared = m.prepare_posts([dict(p) for p in page_posts])
     return prepared, page, total_pages, total_posts
@@ -493,9 +609,18 @@ def blog():
         feed_tab = 'trending'
     if feed_tab not in ('trending', 'for_you'):
         feed_tab = 'trending'
+    seed_arg = request.args.get('s')
+    seed = _feed_seed(seed_arg)
+    if seed_arg != seed:
+        params = {'s': seed}
+        if page > 1:
+            params['page'] = page
+        if feed_tab != 'trending':
+            params['tab'] = feed_tab
+        return redirect(url_for('blog.blog', **params))
     user_for_feed = current_user if (current_user.is_authenticated and not getattr(current_user, 'is_guest', False)) else None
     latest_posts_prepared, page, total_pages, total_posts = get_blog_feed_page(
-        feed_type=feed_tab, page=page, user=user_for_feed
+        feed_type=feed_tab, page=page, user=user_for_feed, seed=seed
     )
     page_title = "EchoWithin Blog - Community & Collaboration"
     if page > 1:
@@ -503,7 +628,7 @@ def blog():
     page_description = "Explore the latest posts, collaborative discussions, and ideas from the EchoWithin community."
     canonical_params = {}
     if feed_tab != 'trending':
-        canonical_params['tab'] = feed_tab
+            canonical_params['tab'] = feed_tab
     if page > 1:
         canonical_params['page'] = page
     canonical_url = url_for('blog.blog', _external=True, **canonical_params)

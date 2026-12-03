@@ -228,10 +228,10 @@
     <div class="tab-container">
         <div class="tab-buttons">
             <a class="tab-button {% if feed_tab == 'trending' or not feed_tab %}active{% endif %}"
-                href="{{ url_for('blog.blog', tab='trending') }}">Trending</a>
+                href="{{ url_for('blog.blog', tab='trending', s=request.args.get('s')) }}">Trending</a>
             {% if current_user.is_authenticated and not current_user.is_guest %}
             <a class="tab-button {% if feed_tab == 'for_you' %}active{% endif %}"
-                href="{{ url_for('blog.blog', tab='for_you') }}">For You</a>
+                href="{{ url_for('blog.blog', tab='for_you', s=request.args.get('s')) }}">For You</a>
             {% endif %}
             <button class="tab-button" data-tab="active-posts">Most Active</button>
             {% if current_user.is_authenticated %}
@@ -256,7 +256,7 @@
             {% else %}
             <p>No posts found. {% if current_user.is_authenticated %}Why not create the first one?{% endif %}</p>
             {% endif %}
-            {{ render_pagination(page, total_pages, pagination_pages, 'blog.blog', {'tab': feed_tab}, 'Blog feed pages') }}
+            {{ render_pagination(page, total_pages, pagination_pages, 'blog.blog', {'tab': feed_tab, 's': request.args.get('s')}, 'Blog feed pages') }}
         </div>
 
         <div id="active-posts" class="tab-content">

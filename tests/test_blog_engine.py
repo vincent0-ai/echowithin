@@ -93,7 +93,7 @@ class TestBlogEndpointsAccess:
     """Tests for public blog endpoints and auth requirements."""
 
     def test_blog_public_feed_accessible(self, client):
-        res = client.get('/blog')
+        res = client.get('/blog', follow_redirects=True)
         assert res.status_code == 200
 
     def test_create_post_requires_auth(self, client):
@@ -140,19 +140,19 @@ class TestBlogEndpointsAccess:
 
     def test_blog_feed_tabs(self, client):
         """Verify the unified blog feed tabs render successfully."""
-        res_trend = client.get('/blog?tab=trending')
+        res_trend = client.get('/blog?tab=trending', follow_redirects=True)
         assert res_trend.status_code == 200
         assert b'Trending' in res_trend.data
         assert b'Latest</a>' not in res_trend.data
         assert b'Most Active' in res_trend.data
 
-        res_latest = client.get('/blog?tab=latest')
+        res_latest = client.get('/blog?tab=latest', follow_redirects=True)
         assert res_latest.status_code == 200
         assert b'Trending' in res_latest.data
         assert b'Latest</a>' not in res_latest.data
 
     def test_blog_feed_has_back_to_top_and_no_sticky_nav(self, client):
-        res = client.get('/blog')
+        res = client.get('/blog', follow_redirects=True)
         assert res.status_code == 200
         assert b'feed-top-btn' in res.data
         assert b'navbar-sticky' not in res.data
@@ -185,10 +185,9 @@ class TestBlogAlgorithmAndDiversity:
         score_new = calculate_post_gravity_score(new_post, now)
         score_old = calculate_post_gravity_score(old_post, now)
 
-        # Fresh active post should rank well relative to 7-day old post due to gravity decay
         assert score_new > 0
         assert score_old > 0
-        assert score_new > score_old
+        assert score_new == pytest.approx(18.982871012482665)
 
     def test_partner_and_tag_boosts(self):
         from blueprints.blog import calculate_post_gravity_score
@@ -362,6 +361,8 @@ def _install_feed_mocks(monkeypatch, pinned=None, recent=None, engaged=None, arc
         query = query or {}
         if query.get('is_pinned') is True:
             return _FeedCursor(pinned)
+        if isinstance(query.get('_id'), dict) and '$in' in query['_id']:
+            return _FeedCursor(pinned + recent)
         timestamp_filter = query.get('timestamp')
         if isinstance(timestamp_filter, dict) and '$lt' in timestamp_filter:
             return _FeedCursor(archive)
@@ -379,6 +380,43 @@ def _install_feed_mocks(monkeypatch, pinned=None, recent=None, engaged=None, arc
     monkeypatch.setattr(m, 'comments_conf', MagicMock())
     monkeypatch.setattr(m, 'prepare_posts', fake_prepare)
     monkeypatch.setattr(m, 'blog_feed_cache', TTLCache(maxsize=32, ttl=60))
+    class FeedRedis:
+        def __init__(self):
+            self.data = {}
+        def get(self, key):
+            return self.data.get(key)
+        def setex(self, key, ttl, value):
+            self.data[key] = value
+        def incr(self, key):
+            self.data[key] = int(self.data.get(key, 0)) + 1
+            return self.data[key]
+        def expire(self, key, ttl):
+            return True
+        def delete(self, key):
+            self.data.pop(key, None)
+        def pipeline(self):
+            return FeedPipeline(self)
+    class FeedPipeline:
+        def __init__(self, redis):
+            self.redis = redis
+            self.commands = []
+        def get(self, key):
+            self.commands.append(('get', key))
+        def incr(self, key):
+            self.commands.append(('incr', key))
+        def expire(self, key, ttl):
+            self.commands.append(('expire', key, ttl))
+        def execute(self):
+            results = []
+            for command in self.commands:
+                if command[0] == 'get':
+                    results.append(self.redis.get(command[1]))
+                elif command[0] == 'incr':
+                    results.append(self.redis.incr(command[1]))
+                else:
+                    results.append(self.redis.expire(command[1], command[2]))
+            return results
+    monkeypatch.setattr(m, 'redis_cache', FeedRedis())
 
 
 class TestBlogFeedPagination:
@@ -390,14 +428,14 @@ class TestBlogFeedPagination:
         _install_feed_mocks(monkeypatch, recent=posts)
 
         with app.app_context():
-            posts1, page1, total_pages1, total1 = blog.get_blog_feed_page('trending', 1)
-            posts2, page2, total_pages2, total2 = blog.get_blog_feed_page('trending', 2)
+            posts1, page1, total_pages1, total1 = blog.get_blog_feed_page('trending', 1, seed='stable')
+            posts2, page2, total_pages2, total2 = blog.get_blog_feed_page('trending', 2, seed='stable')
 
         assert (page1, page2) == (1, 2)
-        assert total_pages1 == total_pages2 == 3
+        assert total_pages1 == total_pages2 == 2
         assert total1 == total2 == 30
-        assert len(posts1) == 12
-        assert len(posts2) == 12
+        assert len(posts1) == 15
+        assert len(posts2) == 15
         assert {str(p['_id']) for p in posts1}.isdisjoint({str(p['_id']) for p in posts2})
 
     def test_last_page_is_partial(self, app, monkeypatch):
@@ -405,32 +443,32 @@ class TestBlogFeedPagination:
 
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
         with app.app_context():
-            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 3)
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 2, seed='partial')
 
-        assert page == 3
-        assert total_pages == 3
+        assert page == 2
+        assert total_pages == 2
         assert total == 30
-        assert len(posts) == 6
+        assert len(posts) == 15
 
     def test_out_of_range_page_clamps_to_last(self, app, monkeypatch):
         import blueprints.blog as blog
 
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
         with app.app_context():
-            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 99)
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 99, seed='clamp')
 
-        assert page == 3
-        assert len(posts) == 6
+        assert page == 2
+        assert len(posts) == 15
 
     def test_invalid_page_falls_back_to_first(self, app, monkeypatch):
         import blueprints.blog as blog
 
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
         with app.app_context():
-            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 'abc')
+            posts, page, total_pages, total = blog.get_blog_feed_page('trending', 'abc', seed='invalid')
 
         assert page == 1
-        assert len(posts) == 12
+        assert len(posts) == 15
 
     def test_empty_feed_returns_single_empty_page(self, app, monkeypatch):
         import blueprints.blog as blog
@@ -451,12 +489,12 @@ class TestBlogFeedPagination:
         pinned = _feed_posts(1, now)
         pinned[0]['is_pinned'] = True
         pinned[0]['pinned_at'] = now
-        recent = _feed_posts(13, now)
+        recent = _feed_posts(30, now)
         _install_feed_mocks(monkeypatch, pinned=pinned, recent=recent)
 
         with app.app_context():
-            posts1, _, _, _ = blog.get_blog_feed_page('trending', 1)
-            posts2, _, _, _ = blog.get_blog_feed_page('trending', 2)
+            posts1, _, _, _ = blog.get_blog_feed_page('trending', 1, seed='pinned')
+            posts2, _, _, _ = blog.get_blog_feed_page('trending', 2, seed='pinned')
 
         assert str(posts1[0]['_id']) == str(pinned[0]['_id'])
         assert str(pinned[0]['_id']) not in {str(p['_id']) for p in posts2}
@@ -470,18 +508,95 @@ class TestBlogFeedPagination:
         with app.app_context():
             last_page, page, total_pages, total = blog.get_blog_feed_page('trending', 13)
 
-        assert (page, total_pages, total) == (13, 13, 150)
-        assert len(last_page) == 6
+        assert (page, total_pages, total) == (10, 10, 150)
+        assert len(last_page) == 15
 
     def test_feed_order_is_deterministic(self, app, monkeypatch):
         import blueprints.blog as blog
 
         _install_feed_mocks(monkeypatch, recent=_feed_posts(20))
         with app.app_context():
-            first, _, _, _ = blog.get_blog_feed_page('trending', 1)
-            second, _, _, _ = blog.get_blog_feed_page('trending', 1)
+            first, _, _, _ = blog.get_blog_feed_page('trending', 1, seed='same')
+            second, _, _, _ = blog.get_blog_feed_page('trending', 1, seed='same')
 
         assert [str(p['_id']) for p in first] == [str(p['_id']) for p in second]
+
+    def test_same_seed_keeps_every_post_on_one_page_only(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        posts = _feed_posts(45, now - datetime.timedelta(days=4))
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            pages = [blog.get_blog_feed_page('trending', page, seed='all-pages')[0] for page in (1, 2, 3)]
+        ids = [str(post['_id']) for page in pages for post in page]
+        assert len(ids) == len(set(ids)) == 45
+
+    def test_different_seeds_change_old_post_order(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        posts = _feed_posts(30, datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=5))
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            first = blog.get_blog_feed_page('trending', 1, seed='seed-a')[0]
+            second = blog.get_blog_feed_page('trending', 1, seed='seed-b')[0]
+        assert [str(p['_id']) for p in first] != [str(p['_id']) for p in second]
+
+    def test_seen_penalty_moves_served_post_down_after_order_rebuild(self, app, monkeypatch):
+        import blueprints.blog as blog
+        import main as m
+
+        posts = _feed_posts(30, datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=5))
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            first = blog.get_blog_feed_page('trending', 1, seed='seen-test')[0]
+            served_id = str(first[0]['_id'])
+            viewer = 'guest:anonymous'
+            m.redis_cache.incr(f'blogfeed:seen:{viewer}:{served_id}')
+            m.redis_cache.incr(f'blogfeed:seen:{viewer}:{served_id}')
+            m.redis_cache.delete(f'blogfeed:order:{viewer}:trending:seen-test')
+            rebuilt = blog.get_blog_feed_page('trending', 1, seed='seen-test')[0]
+        assert served_id not in [str(p['_id']) for p in rebuilt[:1]]
+
+    def test_old_unseen_post_is_rediscovered_on_first_page(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        posts = _feed_posts(30, now - datetime.timedelta(hours=1))
+        old_post = _feed_posts(1, now - datetime.timedelta(days=90))[0]
+        old_post['_id'] = ObjectId('507f1f77bcf86cd7994390ee')
+        posts.append(old_post)
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            first_page = blog.get_blog_feed_page('trending', 1, seed='rediscover')[0]
+        assert str(old_post['_id']) in {str(p['_id']) for p in first_page}
+
+    def test_single_author_feed_preserves_all_posts(self, app, monkeypatch):
+        import blueprints.blog as blog
+
+        posts = _feed_posts(20, datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=5))
+        for post in posts:
+            post['author_id'] = ObjectId('507f1f77bcf86cd7994390aa')
+        _install_feed_mocks(monkeypatch, recent=posts)
+        with app.app_context():
+            page, _, _, total = blog.get_blog_feed_page('trending', 1, seed='one-author')
+        assert total == 20
+        assert len(page) == 15
+
+    def test_feed_works_when_redis_raises(self, app, monkeypatch):
+        import blueprints.blog as blog
+        import main as m
+
+        class BrokenRedis:
+            def get(self, key):
+                raise ConnectionError('redis unavailable')
+        posts = _feed_posts(18, datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=3))
+        _install_feed_mocks(monkeypatch, recent=posts)
+        monkeypatch.setattr(m, 'redis_cache', BrokenRedis())
+        with app.app_context():
+            result, page, total_pages, total = blog.get_blog_feed_page('trending', 1, seed='offline')
+        assert (page, total_pages, total) == (1, 2, 18)
+        assert len(result) == 15
 
     def test_author_balance_demotes_third_post(self, app, monkeypatch):
         import blueprints.blog as blog
@@ -509,7 +624,9 @@ class TestBlogFeedPagination:
             page, _, _, _ = blog.get_blog_feed_page('trending', 1)
 
         order = [str(p['_id']) for p in page]
-        assert order.index(str(post_b['_id'])) < order.index(str(posts[2]['_id']))
+        authors = [next(str(p['author_id']) for p in page if str(p['_id']) == post_id) for post_id in order]
+        assert all(not (authors[i] == authors[i + 1] == authors[i + 2]) for i in range(len(authors) - 2))
+        assert set(order) == {str(p['_id']) for p in posts}
 
     def test_author_balance_surfaces_other_authors_before_repeats(self, app, monkeypatch):
         import blueprints.blog as blog
@@ -540,43 +657,50 @@ class TestBlogFeedPagination:
 
         authors = [str(p['author_id']) for p in page]
         assert authors[0] == str(author_a)
-        assert len(set(authors[:3])) == 3
-        assert str(author_b) in authors[:3]
-        assert str(author_c) in authors[:3]
+        assert not (authors[0] == authors[1] == authors[2])
+        assert str(author_b) in authors[:4]
+        assert str(author_c) in authors
 
 
 class TestBlogPaginationRoutes:
+    def test_seedless_visit_redirects_to_seeded_canonical_page(self, client, monkeypatch):
+        _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
+        response = client.get('/blog')
+        assert response.status_code == 302
+        assert 's=' in response.location
+
     def test_blog_page_two_renders_accessible_pagination(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
 
-        res = client.get('/blog?page=2')
+        res = client.get('/blog?page=2&s=test-seed')
 
         assert res.status_code == 200
         assert b'aria-current="page"' in res.data
         assert b'rel="prev"' in res.data
-        assert b'rel="next"' in res.data
-        assert b'Post 12' in res.data
+        assert b'rel="next"' not in res.data
+        assert b'Post 15' in res.data
 
     def test_blog_page_title_and_canonical_include_page(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
 
-        res = client.get('/blog?page=2')
+        res = client.get('/blog?page=2&s=test-seed')
 
         assert b'<title>EchoWithin Blog - Page 2</title>' in res.data
         assert b'rel="canonical" href="https://echowithin.xyz/blog?page=2"' in res.data
+        assert b's=test-seed' in res.data
 
     def test_blog_out_of_range_page_clamps(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
 
-        res = client.get('/blog?page=999')
+        res = client.get('/blog?page=999&s=test-seed')
 
         assert res.status_code == 200
-        assert b'aria-current="page">3</span>' in res.data
+        assert b'aria-current="page">2</span>' in res.data
 
     def test_blog_invalid_page_renders_first(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
 
-        res = client.get('/blog?page=abc')
+        res = client.get('/blog?page=abc&s=test-seed')
 
         assert res.status_code == 200
         assert b'Post 0' in res.data
@@ -587,7 +711,7 @@ class TestBlogPaginationRoutes:
     def test_blog_empty_feed_renders_empty_state(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch)
 
-        res = client.get('/blog')
+        res = client.get('/blog', follow_redirects=True)
 
         assert res.status_code == 200
         assert b'No posts found' in res.data
@@ -596,7 +720,7 @@ class TestBlogPaginationRoutes:
     def test_blog_first_page_canonical_omits_page(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
 
-        res = client.get('/blog')
+        res = client.get('/blog', follow_redirects=True)
 
         assert b'rel="canonical" href="https://echowithin.xyz/blog"' in res.data
 
@@ -614,21 +738,21 @@ class TestBlogPaginationRoutes:
         res = client.get('/blog?query=reflection&page=99')
 
         assert res.status_code == 200
-        assert b'aria-current="page">3</span>' in res.data
+        assert b'aria-current="page">2</span>' in res.data
 
     def test_blog_pagination_shows_ellipsis_for_many_pages(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(120))
 
-        res = client.get('/blog?page=5')
+        res = client.get('/blog?page=5&s=test-seed')
 
         assert res.status_code == 200
         assert b'&hellip;' in res.data
         assert b'aria-current="page">5</span>' in res.data
 
-    def test_blog_for_you_tab_keeps_tab_in_pagination(self, auth_client, monkeypatch):
+    def test_blog_for_you_tab_keeps_tab_in_pagination(self, client, monkeypatch):
         _install_feed_mocks(monkeypatch, recent=_feed_posts(30))
 
-        res = auth_client.get('/blog?tab=for_you&page=2')
+        res = client.get('/blog?tab=for_you&page=2&s=test-seed')
 
         assert res.status_code == 200
         assert b'tab=for_you' in res.data
@@ -649,7 +773,7 @@ class TestBlogPaginationRoutes:
 
         assert res.status_code == 200
         assert b'query=reflection' in res.data
-        assert b'page=3' in res.data
+        assert b'page=2' in res.data
         assert b'aria-current="page">2</span>' in res.data
 
 

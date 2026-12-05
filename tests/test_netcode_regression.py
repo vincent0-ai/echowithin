@@ -492,3 +492,132 @@ class TestAwardIdempotency:
                 fn({'t': 1234.5})
         mock_emit.assert_called_once_with('net_pong', {'t': 1234.5}, room='sid_X')
 
+
+class TestDnbAndBondAutojoinRegression:
+    def test_dnb_client_has_no_renderBoard_and_guards_ws(self):
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, 'static', 'dots_and_boxes.js'), 'r', encoding='utf-8') as fh:
+            js = fh.read()
+        assert 'renderBoard' not in js
+        assert 'canUseWebSockets' in js
+        assert 'bondId' in js
+
+    def test_dnb_and_ttt_rejoin_clears_disconnect_timestamp(self, app):
+        import main as m
+        from bson import ObjectId
+        handlers = _handlers()
+        host_uid = str(ObjectId())
+        guest_uid = str(ObjectId())
+
+        cases = [
+            ('active_dnb_rooms', 'handle_join_dnb_room', 'dnb_player_left', 'dnb_rejoin_grace'),
+            ('active_ttt_rooms', 'handle_join_ttt_room', 'ttt_player_left', 'ttt_rejoin_grace'),
+        ]
+        for store_name, join_name, left_event, room_id in cases:
+            store = getattr(m, store_name)
+            join_fn = handlers[join_name]
+            disc_fn = handlers['handle_dm_disconnect']
+            store.pop(room_id, None)
+            try:
+                with app.test_request_context():
+                    host_u = MagicMock(is_authenticated=True, id=host_uid, username='Host')
+                    guest_u = MagicMock(is_authenticated=True, id=guest_uid, username='Guest')
+                    req_h1 = MagicMock(sid='sid_h1')
+                    req_g1 = MagicMock(sid='sid_g1')
+                    req_h2 = MagicMock(sid='sid_h2')
+
+                    with patch.object(m, 'join_room'), patch.object(m, 'emit'):
+                        with patch.object(m, 'current_user', host_u), patch.object(m, 'request', req_h1):
+                            join_fn({'room_id': room_id})
+                        with patch.object(m, 'current_user', guest_u), patch.object(m, 'request', req_g1):
+                            join_fn({'room_id': room_id})
+
+                        # Host disconnects -> grace period
+                        with patch.object(m, 'current_user', host_u), patch.object(m, 'request', req_h1):
+                            disc_fn()
+                        assert 'host_disconnected_at' in store[room_id]
+
+                        # Host rejoins -> disconnect timestamp cleared
+                        with patch.object(m, 'current_user', host_u), patch.object(m, 'request', req_h2):
+                            join_fn({'room_id': room_id})
+                        assert 'host_disconnected_at' not in store[room_id]
+
+                    # Guest disconnects -> room must survive (not both disconnected)
+                    with patch.object(m, 'join_room'), patch.object(m, 'emit') as mock_emit:
+                        with patch.object(m, 'current_user', guest_u), patch.object(m, 'request', req_g1):
+                            disc_fn()
+                        emitted_events = [c[0][0] for c in mock_emit.call_args_list]
+                        assert left_event not in emitted_events
+                        assert room_id in store
+            finally:
+                store.pop(room_id, None)
+
+    def test_bond_autojoin_finds_open_rooms_for_all_fixed_games(self, app):
+        import datetime
+        import main as m
+        from bson import ObjectId
+        from blueprints.bonds import _find_open_bond_room
+
+        handlers = _handlers()
+        host_uid = str(ObjectId())
+        partner_uid = str(ObjectId())
+        bond_id = 'bond_test_123'
+        host_u = MagicMock(is_authenticated=True, id=host_uid, username='Host')
+
+        specs = [
+            ('dots_and_boxes', 'handle_join_dnb_room', {'room_id': 'r_dnb', 'bond_id': bond_id}, 'r_dnb', 'active_dnb_rooms'),
+            ('connect_four', 'handle_join_c4_room', {'room_id': 'r_c4', 'bond_id': bond_id}, 'r_c4', 'active_c4_rooms'),
+            ('tic_tac_toe', 'handle_join_ttt_room', {'room_id': 'r_ttt', 'bond_id': bond_id}, 'r_ttt', 'active_ttt_rooms'),
+            ('slime_volleyball', 'handle_join_slime_room', {'room_id': 'r_slime', 'bond_id': bond_id}, 'r_slime', 'active_slime_rooms'),
+            ('word_duet', 'handle_join_duet_room', {'room_id': 'r_duet', 'bond_id': bond_id}, 'r_duet', 'active_duet_rooms'),
+            ('team_crossword', 'handle_join_crossword_room', {'room_id': 'r_xword', 'bond_id': bond_id}, 'r_xword', 'active_crossword_rooms'),
+        ]
+        for game_id, handler_name, payload, room_id, store_name in specs:
+            store = getattr(m, store_name)
+            store.pop(room_id, None)
+            try:
+                with app.test_request_context():
+                    req = MagicMock(sid=f'sid_{game_id}')
+                    with patch.object(m, 'current_user', host_u), \
+                         patch.object(m, 'request', req), \
+                         patch.object(m, 'join_room'), \
+                         patch.object(m, 'emit'):
+                        handlers[handler_name](payload)
+                now_utc = datetime.datetime.now(datetime.timezone.utc)
+                found_id, waiter_is_partner = _find_open_bond_room(
+                    m, game_id, bond_id, partner_uid, host_uid, now_utc
+                )
+                assert found_id == room_id, f'{game_id} open room not found by _find_open_bond_room'
+                assert waiter_is_partner is True
+            finally:
+                store.pop(room_id, None)
+
+    def test_matchmaking_queues_cleaned_on_disconnect(self, app):
+        import main as m
+        disc_fn = _handlers()['handle_dm_disconnect']
+        dead_sid = 'dead_mm_sid_999'
+        queues = (
+            'slime_matchmaking_queue', 'pong_matchmaking_queue',
+            'ttt_matchmaking_queue', 'c4_matchmaking_queue',
+            'dnb_matchmaking_queue', 'gomoku_matchmaking_queue',
+            'whack_matchmaking_queue', 'air_matchmaking_queue',
+        )
+        for q_name in queues:
+            getattr(m, q_name).append({'sid': dead_sid, 'user_name': 'Ghost'})
+        try:
+            with app.test_request_context():
+                anon = MagicMock(is_authenticated=False)
+                req = MagicMock(sid=dead_sid)
+                with patch.object(m, 'current_user', anon), \
+                     patch.object(m, 'request', req), \
+                     patch.object(m, 'emit'):
+                    disc_fn()
+            for q_name in queues:
+                sids = [item['sid'] for item in getattr(m, q_name)]
+                assert dead_sid not in sids, f'{q_name} retained disconnected sid'
+        finally:
+            for q_name in queues:
+                setattr(m, q_name, [i for i in getattr(m, q_name) if i.get('sid') != dead_sid])
+
+

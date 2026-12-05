@@ -730,7 +730,8 @@
     if (state.socket) {
       state.socket.emit('join_crossword_room', {
         room_id: roomId,
-        puzzle_idx: state.puzzleIdx
+        puzzle_idx: state.puzzleIdx,
+        bond_id: new URLSearchParams(window.location.search).get('bond_id') || undefined
       });
     }
   }

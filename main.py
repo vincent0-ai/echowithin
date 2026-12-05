@@ -2933,6 +2933,7 @@ def handle_join_slime_room(data=None, *args, **kwargs):
             'scores': [0, 0],
             'bond_id': (data or {}).get('bond_id') if isinstance(data, dict) else None,
             'tournament_id': (data or {}).get('tournament_id') if isinstance(data, dict) else None,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
         active_slime_rooms[room_id] = room_info
         emit('slime_room_joined', {
@@ -3176,9 +3177,9 @@ def handle_find_slime_match(data=None, *args, **kwargs):
             'guest_user_id': user_id,
             'serving': serving,
             'match_no': 0,
-            'scores': [0, 0]
+            'scores': [0, 0],
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
-
         # Automatically join both sockets into the room
         try:
             join_room(room_id, sid=opponent['sid'])
@@ -3536,8 +3537,8 @@ def handle_find_pong_match(data=None, *args, **kwargs):
             'disconnected_at': None,
             'disconnected_side': None,
             'just_rejoined': False,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
-
         try:
             join_room(room_id, sid=opponent['sid'])
             join_room(room_id, sid=sid)
@@ -3638,6 +3639,7 @@ def handle_join_ttt_room(data=None, *args, **kwargs):
             'recorded_match_no': -1,
             'bond_id': (data or {}).get('bond_id') if isinstance(data, dict) else None,
             'tournament_id': (data or {}).get('tournament_id') if isinstance(data, dict) else None,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
         active_ttt_rooms[room_id] = room_info
         emit('ttt_room_joined', {
@@ -3657,6 +3659,7 @@ def handle_join_ttt_room(data=None, *args, **kwargs):
     if seat == 'host':
         if room_info.get('host_sid') != sid:
             room_info['host_sid'] = sid
+        room_info.pop('host_disconnected_at', None)
         emit('ttt_room_joined', {
             'room_id': room_id,
             'is_host': True,
@@ -3671,6 +3674,7 @@ def handle_join_ttt_room(data=None, *args, **kwargs):
     elif seat == 'guest':
         if room_info.get('guest_sid') != sid:
             room_info['guest_sid'] = sid
+        room_info.pop('guest_disconnected_at', None)
         emit('ttt_room_joined', {
             'room_id': room_id,
             'is_host': False,
@@ -3865,9 +3869,9 @@ def handle_find_ttt_match(data=None, *args, **kwargs):
             'board': [''] * 9,
             'starter': starter,
             'turn': starter,
-            'scores': {'x': 0, 'o': 0, 'ties': 0}
+            'scores': {'x': 0, 'o': 0, 'ties': 0},
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
-
         try:
             join_room(room_id, sid=p1_sid)
             join_room(room_id, sid=p2_sid)
@@ -3965,6 +3969,7 @@ def handle_join_c4_room(data=None, *args, **kwargs):
             'scores': [0, 0, 0], # [p0, p1, draws]
             'bond_id': (data or {}).get('bond_id') if isinstance(data, dict) else None,
             'tournament_id': (data or {}).get('tournament_id') if isinstance(data, dict) else None,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
         active_c4_rooms[room_id] = room_info
         emit('c4_room_joined', {
@@ -4191,9 +4196,10 @@ def handle_find_c4_match(data=None, *args, **kwargs):
             'starter': starter,
             'turn': starter,
             'round_no': 0,
-            'scores': [0, 0, 0]
+            'recorded_match_no': -1,
+            'scores': [0, 0, 0],
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
-
         try:
             join_room(room_id, sid=opponent['sid'])
             join_room(room_id, sid=sid)
@@ -5164,6 +5170,7 @@ def handle_join_dnb_room(data=None, *args, **kwargs):
             'recorded_match_no': -1,
             'bond_id': (data or {}).get('bond_id') if isinstance(data, dict) else None,
             'tournament_id': (data or {}).get('tournament_id') if isinstance(data, dict) else None,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
         active_dnb_rooms[room_id] = room_info
         emit('dnb_room_joined', {
@@ -5184,6 +5191,7 @@ def handle_join_dnb_room(data=None, *args, **kwargs):
         room_info['host_name'] = user_name
         if user_uid:
             room_info['host_user_id'] = user_uid
+        room_info.pop('host_disconnected_at', None)
         emit('dnb_room_joined', {
             'room_id': room_id,
             'is_host': True,
@@ -5202,6 +5210,7 @@ def handle_join_dnb_room(data=None, *args, **kwargs):
         room_info['guest_name'] = user_name
         if user_uid:
             room_info['guest_user_id'] = user_uid
+        room_info.pop('guest_disconnected_at', None)
         emit('dnb_room_joined', {
             'room_id': room_id,
             'is_host': False,
@@ -5445,9 +5454,11 @@ def handle_find_dnb_match(data=None, *args, **kwargs):
             'boxes': [[None] * (DNB_COLS - 1) for _ in range(DNB_ROWS - 1)],
             'starter': starter,
             'turn': starter,
-            'scores': [0, 0]
+            'scores': [0, 0],
+            'match_no': 0,
+            'recorded_match_no': -1,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
-
         try:
             join_room(room_id, sid=opponent['sid'])
             join_room(room_id, sid=sid)
@@ -5671,6 +5682,7 @@ def handle_join_duet_room(data=None, *args, **kwargs):
             'guest_user_id': None,
             'guest_name': None,
             'seed': secrets.randbelow(1000000),
+            'bond_id': data.get('bond_id') if isinstance(data, dict) else None,
             'created_at': datetime.datetime.now(datetime.timezone.utc)
         }
         active_duet_rooms[room_id] = room_info
@@ -6038,6 +6050,7 @@ def handle_join_crossword_room(data=None, *args, **kwargs):
             'guest_name': None,
             'puzzle_idx': puzzle_idx,
             'grid': [''] * 25,
+            'bond_id': data.get('bond_id') if isinstance(data, dict) else None,
             'created_at': datetime.datetime.now(datetime.timezone.utc)
         }
         active_crossword_rooms[room_id] = room_info
@@ -6314,7 +6327,8 @@ def handle_accept_game_challenge(data=None, *args, **kwargs):
             'board': [[-1] * C4_COLS for _ in range(C4_ROWS)],
             'starter': starter,
             'turn': starter,
-            'scores': [0, 0, 0]
+            'scores': [0, 0, 0],
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
         try:
             join_room(room_id, sid=challenger_sid)
@@ -6346,7 +6360,10 @@ def handle_accept_game_challenge(data=None, *args, **kwargs):
             'boxes': [[None] * (DNB_COLS - 1) for _ in range(DNB_ROWS - 1)],
             'starter': starter,
             'turn': starter,
-            'scores': [0, 0]
+            'scores': [0, 0],
+            'match_no': 0,
+            'recorded_match_no': -1,
+            'created_at': datetime.datetime.now(datetime.timezone.utc),
         }
         try:
             join_room(room_id, sid=challenger_sid)
@@ -6751,6 +6768,11 @@ def handle_dm_disconnect(*args, **kwargs):
                 store.pop(room_id, None)
             else:
                 emit(left_event, {'room_id': room_id, 'reason': 'disconnected'}, room=room_id)
+
+    global gomoku_matchmaking_queue, whack_matchmaking_queue, air_matchmaking_queue
+    gomoku_matchmaking_queue = [q for q in gomoku_matchmaking_queue if q['sid'] != request.sid]
+    whack_matchmaking_queue = [q for q in whack_matchmaking_queue if q['sid'] != request.sid]
+    air_matchmaking_queue = [q for q in air_matchmaking_queue if q['sid'] != request.sid]
 
 
 @socketio.on('send_dm')

@@ -127,11 +127,14 @@
     // Online
     socket: null,
     roomId: null,
+    bondId: new URLSearchParams(window.location.search).get('bond_id') || undefined,
+    tournamentId: new URLSearchParams(window.location.search).get('tournament_id') || undefined,
     isHost: false,
     myPlayer: 0,
     opponentJoined: false,
     opponentName: 'Opponent',
-    isSearching: false
+    isSearching: false,
+    gameStarted: false
   };
 
   // Connection quality chip (RTT over the shared net_ping probe).
@@ -853,7 +856,10 @@
           }
           state.roomId = null;
           state.opponentJoined = false;
+          state.gameStarted = false;
+          state.opponentName = 'Opponent';
           setMatchStatus('Left match. Click "Find Match" to search again.', 'normal');
+          updateScoreboard();
         };
       }
     } else if (type === 'searching') {
@@ -891,12 +897,25 @@
     }
   }
 
+  function canUseWebSockets() {
+    return typeof WebSocket !== 'undefined';
+  }
+
   // --- Online Socket.IO Handlers ---
   function initOnlineSocket() {
     if (state.socket) return;
+    if (typeof io !== 'undefined' && !canUseWebSockets()) {
+      setMatchStatus('Live play is unavailable in this browser. Reload the page to play online.', 'normal');
+      return;
+    }
     if (typeof io === 'undefined') return;
 
-    state.socket = window.socket || io({ transports: ['polling', 'websocket'] });
+    try {
+      state.socket = window.socket || io({ transports: ['polling', 'websocket'] });
+    } catch (_) {
+      setMatchStatus('Live play is unavailable. Reload the page to play online.', 'normal');
+      return;
+    }
     window._gameSocket = state.socket;
 
     state.socket.on('connect', () => {
@@ -925,7 +944,7 @@
           state.boxes = data.boxes;
           if (Array.isArray(data.scores)) state.scores = data.scores;
           if (data.turn !== undefined && data.turn !== null) state.turn = data.turn;
-          renderBoard();
+          render();
         } else if (!state.gameStarted) {
           state.gameStarted = true;
           resetGame();
@@ -993,7 +1012,10 @@
 
     state.socket.on('dnb_player_left', () => {
       state.opponentJoined = false;
+      state.gameStarted = false;
+      state.opponentName = 'Opponent';
       setMatchStatus('Opponent disconnected. Waiting for a player...', 'normal');
+      updateScoreboard();
     });
 
     state.socket.on('dnb_match_found', data => {

@@ -6,10 +6,8 @@
 {% block extra_head_css %}
 <style nonce="{{ csp_nonce }}">
     .home-shell { max-width: 960px; margin: 0 auto; padding: 1.75rem 1rem 4rem; }
-    .home-header { display:flex; justify-content:space-between; gap:1rem; align-items:center; margin-bottom:1.5rem; }
+    .home-header { margin-bottom:1.5rem; }
     .home-header h1 { margin:0; color:var(--primary-dark-color); font-size:clamp(1.6rem, 3vw, 2.1rem); }
-    .home-use-case { display:inline-flex; align-items:center; border:1px solid var(--border-color); border-radius:999px; padding:.45rem .85rem; background:var(--card-bg); color:var(--primary-dark-color); font-size:.82rem; font-weight:600; text-decoration:none; white-space:nowrap; cursor:pointer; transition:border-color .15s, background .15s; }
-    .home-use-case:hover, .home-use-case:focus-visible { border-color:var(--primary-color); background:var(--surface-bg); outline:none; }
     .home-grid { display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(240px, 1fr); gap:1rem; align-items:start; }
     .home-lead { background:var(--surface-bg); border:1px solid var(--border-color); border-radius:14px; padding:1.35rem; }
     .home-lead h2 { margin:0 0 .4rem; color:var(--primary-dark-color); font-size:1.35rem; }
@@ -28,29 +26,16 @@
     .home-bond-row:last-child { border-bottom:0; }
     .home-bond-row strong { color:var(--primary-dark-color); }
     .home-bond-row span { color:var(--text-secondary); font-size:.82rem; }
-    .home-onboarding-backdrop { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; padding:1rem; background:rgba(32,24,20,.45); }
-    .home-onboarding { width:min(680px, 100%); max-height:calc(100vh - 2rem); overflow:auto; background:var(--card-bg); border:1px solid var(--border-color); border-radius:16px; padding:1.5rem; box-shadow:0 12px 40px rgba(0,0,0,.22); }
-    .home-onboarding h2 { color:var(--primary-dark-color); margin:0 0 .35rem; }
-    .home-onboarding > p { color:var(--text-secondary); margin:.25rem 0 1rem; }
-    .home-choice-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.65rem; }
-    .home-choice { text-align:left; background:var(--surface-bg); color:var(--text-dark-color); border:1px solid var(--border-color); border-radius:10px; padding:.85rem; cursor:pointer; font:inherit; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
-    .home-choice:hover, .home-choice:focus-visible { border-color:var(--primary-color); outline:2px solid transparent; }
-    .home-choice strong, .home-choice span { display:block; }
-    .home-choice strong { color:var(--primary-dark-color); margin-bottom:.25rem; }
-    .home-choice span { color:var(--text-secondary); font-size:.8rem; line-height:1.35; }
-    .home-onboarding-status { min-height:1.1rem; color:#b3261e; font-size:.82rem; margin-top:.75rem; }
     @media (max-width: 760px) {
         .home-grid { grid-template-columns:1fr; }
     }
-    @media (max-width: 430px) { .home-choice-grid { grid-template-columns:1fr; } }
 </style>
 {% endblock %}
 
 {% block content %}
 <main class="home-shell">
     <header class="home-header">
-        <h1>{{ username }}</h1>
-        <a class="home-use-case" href="{{ url_for('pages.home', change_focus=1) }}">{{ onboarding_label }} &middot; Change</a>
+        <h1>Welcome back, {{ username }}.</h1>
     </header>
 
     <section class="home-grid" aria-label="Overview">
@@ -111,51 +96,4 @@
     </section>
     {% endif %}
 </main>
-
-{% if needs_onboarding %}
-<div class="home-onboarding-backdrop" id="home-onboarding" role="dialog" aria-modal="true" aria-labelledby="home-onboarding-title">
-    <div class="home-onboarding">
-        <p class="home-kicker">Make it yours</p>
-        <h2 id="home-onboarding-title">What brings you to EchoWithin?</h2>
-        <p>Choose a starting point. You can change it from Home later.</p>
-        <div class="home-choice-grid">
-            <button class="home-choice" type="button" data-use-case="general"><strong>A little of everything</strong><span>Notes, Bonds, messages, and Circles.</span></button>
-            <button class="home-choice" type="button" data-use-case="reflection"><strong>Private reflection</strong><span>Writing, personal space, and protected files.</span></button>
-            <button class="home-choice" type="button" data-use-case="relationship"><strong>Relationship growth</strong><span>Questions, habits, goals, and shared memories.</span></button>
-            <button class="home-choice" type="button" data-use-case="discussion"><strong>Discussions and Circles</strong><span>Find thoughtful conversations and people with shared interests.</span></button>
-            <button class="home-choice" type="button" data-use-case="creative"><strong>Shared memories and creativity</strong><span>Photos, surprise notes, stories, and collaborative ideas.</span></button>
-            <button class="home-choice" type="button" data-use-case="play"><strong>Play and connection</strong><span>Games, Bonds, and easy ways to spend time together.</span></button>
-        </div>
-        <p class="home-onboarding-status" id="home-onboarding-status" aria-live="polite"></p>
-    </div>
-</div>
-<script nonce="{{ csp_nonce }}">
-document.addEventListener('DOMContentLoaded', function () {
-    const modal = document.getElementById('home-onboarding');
-    const status = document.getElementById('home-onboarding-status');
-    if (!modal) return;
-    modal.querySelectorAll('[data-use-case]').forEach(function (button) {
-        button.addEventListener('click', function (event) {
-            event.preventDefault();
-            if (button.disabled) return;
-            modal.querySelectorAll('[data-use-case]').forEach(function (item) { item.disabled = true; });
-            fetch('{{ url_for("pages.save_onboarding_preferences") }}', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token() }}'},
-                credentials: 'same-origin',
-                body: JSON.stringify({use_case: button.dataset.useCase})
-            }).then(function (response) {
-                return response.json().then(function (data) {
-                    if (!response.ok || !data.success) throw new Error(data.error || 'Unable to save preference');
-                    window.location.replace('{{ url_for("pages.home") }}');
-                });
-            }).catch(function () {
-                modal.querySelectorAll('[data-use-case]').forEach(function (item) { item.disabled = false; });
-                status.textContent = 'Please try again.';
-            });
-        });
-    });
-});
-</script>
-{% endif %}
 {% endblock %}

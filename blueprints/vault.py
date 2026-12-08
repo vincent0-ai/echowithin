@@ -439,23 +439,8 @@ def vault_reset_pin():
 @bp.route('/vault')
 @login_required
 def vault_page():
-    """Render the vault page. If PIN not set, redirect to profile."""
-    user = database.users_conf.find_one(
-        {'_id': _get_user_oid()},
-        {'vault_pin_hash': 1}
-    )
-    if not user or not user.get('vault_pin_hash'):
-        return redirect(url_for('profile.profile', username=current_user.username))
-
-    tier = getattr(current_user, 'account_tier', 'free')
-    max_items = TIER_LIMITS.get(tier, TIER_LIMITS['free']).get('max_vault_items', 20)
-
-    return render_template('vault.html',
-        active_page='vault',
-        vault_unlocked=_vault_unlocked(),
-        max_items=max_items,
-        max_file_size=VAULT_MAX_FILE_SIZE,
-    )
+    """Redirect legacy /vault URL to Notes Vault tab."""
+    return redirect(url_for('notes.personal_space', tab='vault'))
 
 
 # ---------------------------------------------------------------------------

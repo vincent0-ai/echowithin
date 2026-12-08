@@ -147,7 +147,12 @@ class TestPersonalSpaceTabs:
 
     def test_personal_space_tab_forms(self, auth_client):
         res = auth_client.get('/personal_space/tab/forms')
+        assert res.status_code == 404
+
+    def test_personal_space_tab_vault(self, auth_client):
+        res = auth_client.get('/personal_space/tab/vault')
         assert res.status_code == 200
+        assert b'Private Vault' in res.data
 
     def test_personal_space_tab_games(self, auth_client):
         res = auth_client.get('/personal_space/tab/games')

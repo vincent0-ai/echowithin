@@ -732,6 +732,88 @@ body {
     text-decoration: underline;
 }
 
+/* Avatar dropdown menu */
+.nav-avatar-dropdown {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-left: 0.5rem;
+}
+
+.nav-avatar-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 999px;
+    padding: 2px 8px 2px 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: white;
+    cursor: pointer;
+}
+
+.nav-avatar-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.nav-avatar-btn:focus-visible {
+    outline: 3px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 2px;
+}
+
+.nav-avatar-img {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.nav-avatar-caret {
+    font-size: 0.65rem;
+    line-height: 1;
+}
+
+.nav-avatar-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+    min-width: 156px;
+    z-index: 1050;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.nav-avatar-menu.open {
+    display: flex;
+}
+
+.nav-avatar-menu a {
+    color: var(--text-color);
+    text-decoration: none;
+    padding: 0.65rem 1rem;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    display: block;
+}
+
+.nav-avatar-menu a:hover,
+.nav-avatar-menu a.active {
+    background-color: var(--bg-color);
+    color: var(--primary-color);
+    text-decoration: none;
+}
+
+/* Mobile bottom bar (hidden on desktop) */
+.mobile-bottom-nav {
+    display: none;
+}
+
 /* Overlay for sidebar */
 /* Sidebar overlay is no longer needed */
 
@@ -2215,24 +2297,32 @@ body {
     }
 
     .navbar {
-        flex-direction: column;
-        padding: 0.6rem 0.5rem;
-        align-items: stretch;
+        flex-direction: row;
+        padding: 0.55rem 0.75rem;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
         gap: 0.4rem;
     }
 
-    /* Keep nav-left fluid and wrapped on mobile */
+    /* Keep nav-left fluid on mobile */
     .nav-left {
-        width: 100%;
+        width: auto;
+        flex: 1 1 auto;
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        justify-content: flex-start;
         flex-wrap: wrap;
         gap: 0.25rem 0.4rem;
     }
 
-    /* Display nav links directly in the navbar on mobile - fluid spacing */
-    .nav-links {
+    /* Hide logged-in desktop nav links on mobile (replaced by bottom bar) */
+    .nav-links-desktop {
+        display: none;
+    }
+
+    /* Keep logged-out nav links visible and compact on mobile */
+    .nav-links:not(.nav-links-desktop) {
         display: flex;
         flex-direction: row;
         gap: 0.1rem clamp(0.15rem, 0.8vw, 0.3rem);
@@ -2248,27 +2338,125 @@ body {
         padding: 0.25rem clamp(0.2rem, 0.6vw, 0.35rem);
     }
 
-    /* Hide overflow items on mobile, show More dropdown */
-    .nav-links .nav-more-item {
-        display: none;
+    .mobile-bottom-nav {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 950;
+        background-color: var(--card-bg);
+        border-top: 1px solid var(--border-color);
+        padding: 0.35rem 0.25rem calc(0.35rem + env(safe-area-inset-bottom, 0px));
+        justify-content: space-around;
+        align-items: center;
     }
-    .nav-more-dropdown {
-        display: block;
+
+    .mobile-bottom-item {
+        flex: 1 1 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        padding: 0.35rem 0.2rem;
+        color: var(--text-secondary, #6b635d);
+        text-decoration: none;
+        background: none;
+        border: none;
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 500;
+        cursor: pointer;
+        position: relative;
+        min-height: 44px;
+    }
+
+    .mobile-bottom-item i {
+        font-size: 1.05rem;
+    }
+
+    .mobile-bottom-item.active,
+    .mobile-bottom-item:hover {
+        color: var(--primary-color);
+    }
+
+    .mobile-bottom-icon-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .mobile-bottom-badge {
+        position: absolute;
+        top: -6px;
+        right: -10px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: #c62828;
+        color: #fff;
+        font-size: 0.65rem;
+        line-height: 16px;
+        text-align: center;
+        font-weight: 600;
+    }
+
+    .mobile-bottom-more-wrap {
+        flex: 1 1 0;
+        display: flex;
+        justify-content: center;
         position: relative;
     }
-    .nav-more-btn {
-        font-size: clamp(0.75rem, 2.5vw, 0.85rem);
-        padding: 0.25rem clamp(0.2rem, 0.6vw, 0.35rem);
+
+    .mobile-more-menu {
+        display: none;
+        position: absolute;
+        bottom: calc(100% + 8px);
+        right: 6px;
+        background-color: var(--card-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+        min-width: 136px;
+        flex-direction: column;
+        overflow: hidden;
+        z-index: 960;
     }
-    .nav-more-menu {
-        right: 0;
-        left: auto;
-        max-width: calc(100vw - 16px);
+
+    .mobile-more-menu.open {
+        display: flex;
+    }
+
+    .mobile-more-menu a {
+        color: var(--text-color);
+        text-decoration: none;
+        padding: 0.7rem 1rem;
+        font-size: 0.9rem;
+        white-space: nowrap;
+        display: block;
+    }
+
+    .mobile-more-menu a:hover,
+    .mobile-more-menu a.active {
+        background-color: var(--bg-color);
+        color: var(--primary-color);
+    }
+
+    body:has(.mobile-bottom-nav) .page-container {
+        padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    }
+
+    body:has(.mobile-bottom-nav) .mobile-fab,
+    body:has(.mobile-bottom-nav) .feed-top-btn {
+        bottom: calc(78px + env(safe-area-inset-bottom, 0px));
     }
 
     /* Spacing between brand row elements on mobile */
     .nav-socials {
-        margin-left: auto;
+        margin-left: 0.25rem;
         gap: 0.4rem;
     }
 

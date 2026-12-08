@@ -23,14 +23,14 @@ CUSTOM_THEME_CSP = (
     "default-src 'none'; "
     "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
     "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-    "img-src data: blob: https:; "
-    "font-src data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
-    "media-src blob: data: https:; "
+    "img-src 'self' data: blob: https:; "
+    "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+    "media-src 'self' blob: data: https:; "
     "frame-ancestors 'self';"
 )
 
 
-def prepare_custom_theme_fields(m, user_id, raw_html, raw_mode='immersive'):
+def prepare_custom_theme_fields(m, user_id, raw_html, raw_mode='immersive', auto_note=True):
     """Validate, normalize, and encrypt custom coded theme fields."""
     code = (raw_html or '').strip()
     if not code:
@@ -40,26 +40,60 @@ def prepare_custom_theme_fields(m, user_id, raw_html, raw_mode='immersive'):
     return {
         'custom_theme_html': m.encrypt_note(code, user_id=str(user_id)),
         'custom_theme_mode': mode,
+        'custom_theme_auto_note': bool(auto_note),
         'surprise_theme': 'custom',
     }
 
 
-def build_sandboxed_theme_document(raw_html, note_context=None):
+def build_sandboxed_theme_document(raw_html, note_context=None, auto_note=False):
     """Wrap or augment user-provided HTML/CSS/JS for sandboxed iframe rendering."""
     ctx = note_context or {'content': '', 'reference': '', 'tags': []}
     safe_json = json.dumps(ctx).replace('</', '<\\/')
     context_script = f'<script>window.ECHOWITHIN_NOTE = {safe_json};</script>'
 
-    rendered = (raw_html or '').replace('{{NOTE_CONTENT}}', html.escape(ctx.get('content', '')))
+    raw_str = raw_html or ''
+    uses_note_binding = ('{{NOTE_CONTENT}}' in raw_str) or ('ECHOWITHIN_NOTE' in raw_str)
+
+    rendered = raw_str.replace('{{NOTE_CONTENT}}', html.escape(ctx.get('content', '')))
     rendered = rendered.replace('{{NOTE_REFERENCE}}', html.escape(ctx.get('reference', '')))
+    rendered = rendered.replace('{{PHOTO_URL}}', html.escape(ctx.get('photo_url') or ''))
+    rendered = rendered.replace('{{AUDIO_URL}}', html.escape(ctx.get('audio_url') or ''))
+
+    auto_note_block = ''
+    if auto_note and not uses_note_binding and (ctx.get('content') or '').strip():
+        escaped_text = html.escape(ctx['content'].strip())
+        escaped_ref = html.escape((ctx.get('reference') or '').strip())
+        ref_html = (
+            f'<div style="margin-top:0.75rem;font-size:0.82rem;opacity:0.78;">{escaped_ref}</div>'
+            if escaped_ref else ''
+        )
+        auto_note_block = (
+            '<section id="echowithin-auto-note" style="position:relative;z-index:20;max-width:680px;'
+            'margin:1.5rem auto;padding:1.25rem 1.4rem;border-radius:12px;'
+            'background:rgba(20,20,28,0.86);color:#f4f4f6;'
+            'border:1px solid rgba(255,255,255,0.16);'
+            'font-family:system-ui,-apple-system,sans-serif;line-height:1.65;">'
+            f'<div style="white-space:pre-wrap;">{escaped_text}</div>'
+            f'{ref_html}'
+            '</section>'
+        )
 
     lower = rendered.lower()
     if '<html' in lower or '<!doctype' in lower:
         head_match = re.search(r'<head[^>]*>', rendered, flags=re.IGNORECASE)
         if head_match:
             idx = head_match.end()
-            return rendered[:idx] + '\n' + context_script + '\n' + rendered[idx:]
-        return context_script + '\n' + rendered
+            out = rendered[:idx] + '\n' + context_script + '\n' + rendered[idx:]
+        else:
+            out = context_script + '\n' + rendered
+        if auto_note_block:
+            body_close = re.search(r'</body>', out, flags=re.IGNORECASE)
+            if body_close:
+                b_idx = body_close.start()
+                out = out[:b_idx] + '\n' + auto_note_block + '\n' + out[b_idx:]
+            else:
+                out = out + '\n' + auto_note_block
+        return out
 
     return (
         '<!DOCTYPE html>\n'
@@ -71,6 +105,7 @@ def build_sandboxed_theme_document(raw_html, note_context=None):
         '</head>\n'
         '<body>\n'
         f'{rendered}\n'
+        f'{auto_note_block}\n'
         '</body>\n'
         '</html>'
     )
@@ -963,12 +998,24 @@ def view_shared_note_theme(share_id):
 
     content = m._decrypt_note_record(note, share) or ''
     m._decrypt_note_metadata(note, share)
+    photo_url = _resolve_surprise_media_url(share, 'valentine_photo', 'image/jpeg')
+    audio_url = _resolve_surprise_media_url(share, 'valentine_audio', 'audio/mpeg')
+    document_url = _resolve_surprise_media_url(
+        share,
+        'valentine_document',
+        share.get('valentine_document_mime', 'application/octet-stream'),
+    )
     note_context = {
         'content': content,
         'reference': note.get('reference', '') or '',
         'tags': note.get('tags', []) or [],
+        'photo_url': photo_url,
+        'audio_url': audio_url,
+        'document_url': document_url,
+        'document_filename': share.get('valentine_document_filename', '') or '',
     }
-    doc = build_sandboxed_theme_document(raw_html, note_context=note_context)
+    auto_note = share.get('custom_theme_auto_note', note.get('custom_theme_auto_note', True))
+    doc = build_sandboxed_theme_document(raw_html, note_context=note_context, auto_note=bool(auto_note))
 
     g.custom_csp_applied = True
     resp = make_response(doc, 200)
@@ -1693,6 +1740,7 @@ def share_settings_page(share_id):
     custom_theme_mode = share.get('custom_theme_mode', 'immersive')
     if custom_theme_mode not in ('immersive', 'card'):
         custom_theme_mode = 'immersive'
+    custom_theme_auto_note = share.get('custom_theme_auto_note', True)
 
     return render_template('share_settings.html',
                            share=share,
@@ -1704,6 +1752,7 @@ def share_settings_page(share_id):
                            user_is_premium=user_is_premium,
                            custom_theme_html=custom_theme_html,
                            custom_theme_mode=custom_theme_mode,
+                           custom_theme_auto_note=custom_theme_auto_note,
                            max_custom_theme_chars=MAX_CUSTOM_THEME_CHARS)
 
 
@@ -1747,12 +1796,16 @@ def api_update_share_settings(share_id):
     if surprise_theme == 'custom':
         raw_custom_html = request.form.get('custom_theme_html', '')
         raw_custom_mode = request.form.get('custom_theme_mode', 'immersive')
-        custom_fields = prepare_custom_theme_fields(m, current_user.id, raw_custom_html, raw_custom_mode)
+        raw_auto_note = request.form.get('custom_theme_auto_note') == 'true'
+        custom_fields = prepare_custom_theme_fields(
+            m, current_user.id, raw_custom_html, raw_custom_mode, auto_note=raw_auto_note
+        )
         if not custom_fields.get('custom_theme_html'):
             flash('Paste or write your custom theme code before saving.', 'warning')
             return jsonify({'error': 'Custom theme code cannot be empty.'}), 400
         update_fields['custom_theme_html'] = custom_fields['custom_theme_html']
         update_fields['custom_theme_mode'] = custom_fields['custom_theme_mode']
+        update_fields['custom_theme_auto_note'] = custom_fields['custom_theme_auto_note']
 
     # Typewriter
     update_fields['use_typewriter'] = request.form.get('use_typewriter') == 'true'

@@ -808,7 +808,7 @@
 
         <div class="navbar">
             <div class="nav-left">
-                <a href="{{ url_for('pages.dashboard') }}" class="nav-brand">
+                <a href="{{ url_for('pages.home') if current_user.is_authenticated else url_for('pages.dashboard') }}" class="nav-brand">
                     <picture>
                         <source srcset="{{ url_for('static', filename='logo.webp') }}" type="image/webp">
                         <img src="{{ url_for('static', filename='logo.png') }}" alt="EchoWithin Logo" class="nav-logo" width="40" height="40" loading="eager" decoding="async">
@@ -823,91 +823,98 @@
                     <a href="https://youtube.com/@echowithin-k9y?si=cvGJDwaxcveOUJuC" target="_blank"
                         rel="noopener noreferrer" title="YouTube"><i class="fa-brands fa-youtube"></i></a>
                 </div>
-                {% if current_user.is_authenticated %}
-                <a href="{{ url_for('auth.logout') }}" class="nav-logout" id="nav-logout"
-                    onclick="event.preventDefault(); window.showCustomConfirm('Are you sure you want to log out?', function(confirm) { if(confirm) window.location.href='{{ url_for('auth.logout') }}'; });"
-                    aria-label="Logout" title="Logout">
-                    <i class="fa-solid fa-right-from-bracket"></i>
-                </a>
-                {% endif %}
                 <button id="install-button" class="install-btn" style="display: none;" onclick="promptInstall()">
                     Install
                 </button>
             </div>
-            <nav class="nav-links" id="nav-links">
-                {% if current_user.is_authenticated %}
-                {% set use_case = current_user.onboarding_use_case|default('general', true) %}
+            {% if current_user.is_authenticated %}
+            <nav class="nav-links nav-links-desktop" id="nav-links" aria-label="Primary navigation">
                 <a href="{{ url_for('pages.home') }}" class="{{ 'active' if active_page == 'home' }}">Home</a>
-                {% if use_case == 'relationship' %}
+                <a href="{{ url_for('chat.messages_page') }}" class="{{ 'active' if active_page == 'messages' or active_page == 'circles' }}" style="position: relative;">Messages <span id="global-unread-count" class="badge" style="display: none; background: #c62828; color: white; margin-left: 2px;">0</span></a>
+                <a href="{{ url_for('notes.personal_space') }}" class="{{ 'active' if active_page == 'personal_space' or active_page == 'vault' }}">Notes</a>
                 <a href="{{ url_for('bonds.bonds_page') }}" class="{{ 'active' if active_page == 'bonds' }}">Bonds</a>
-                <a href="{{ url_for('chat.messages_page') }}" class="{{ 'active' if active_page == 'messages' }}" style="position: relative;">Messages <span id="global-unread-count" class="badge" style="display: none; background: #c62828; color: white; margin-left: 2px;">0</span></a>
-                <a href="{{ url_for('notes.personal_space') }}" class="{{ 'active' if active_page == 'personal_space' }}">Notes</a>
-                {% elif use_case == 'discussion' %}
-                <a href="{{ url_for('circles.circles_page') }}" class="{{ 'active' if active_page == 'circles' }}">Trusted Circles</a>
-                <a href="{{ url_for('chat.messages_page') }}" class="{{ 'active' if active_page == 'messages' }}" style="position: relative;">Messages <span id="global-unread-count" class="badge" style="display: none; background: #c62828; color: white; margin-left: 2px;">0</span></a>
-                {% elif use_case == 'reflection' %}
-                <a href="{{ url_for('notes.personal_space') }}" class="{{ 'active' if active_page == 'personal_space' }}">Notes</a>
-                <a href="{{ url_for('vault.vault_page') }}" class="{{ 'active' if active_page == 'vault' }}">Vault</a>
-                <a href="{{ url_for('bonds.bonds_page') }}" class="{{ 'active' if active_page == 'bonds' }}">Bonds</a>
-                {% elif use_case == 'creative' %}
-                <a href="{{ url_for('notes.personal_space') }}" class="{{ 'active' if active_page == 'personal_space' }}">Notes</a>
+                <a href="{{ url_for('game.games_list') }}" class="{{ 'active' if active_page == 'games' }}">Games</a>
                 <a href="{{ url_for('blog.blog') }}" class="{{ 'active' if active_page == 'blog' }}">Blog</a>
-                <a href="{{ url_for('circles.circles_page') }}" class="{{ 'active' if active_page == 'circles' }}">Circles</a>
-                {% elif use_case == 'play' %}
-                <a href="{{ url_for('game.games_list') }}" class="{{ 'active' if active_page == 'games' }}">Play</a>
-                <a href="{{ url_for('bonds.bonds_page') }}" class="{{ 'active' if active_page == 'bonds' }}">Bonds</a>
-                <a href="{{ url_for('chat.messages_page') }}" class="{{ 'active' if active_page == 'messages' }}" style="position: relative;">Messages <span id="global-unread-count" class="badge" style="display: none; background: #c62828; color: white; margin-left: 2px;">0</span></a>
-                {% else %}
-                <a href="{{ url_for('notes.personal_space') }}" class="{{ 'active' if active_page == 'personal_space' }}">Notes</a>
-                <a href="{{ url_for('bonds.bonds_page') }}" class="{{ 'active' if active_page == 'bonds' }}">Bonds</a>
-                <a href="{{ url_for('chat.messages_page') }}" class="{{ 'active' if active_page == 'messages' }}" style="position: relative;">Messages <span id="global-unread-count" class="badge" style="display: none; background: #c62828; color: white; margin-left: 2px;">0</span></a>
-                {% endif %}
-                <a href="{{ url_for('profile.profile', username=current_user.username) }}"
-                    class="{{ 'active' if active_page == 'profile' }}">Profile</a>
-                <div class="nav-more-dropdown" id="nav-more-dropdown">
-                    <button type="button" class="nav-more-btn" id="nav-more-btn" aria-expanded="false" aria-haspopup="true">
-                        More <span class="nav-more-arrow">&#9662;</span>
-                    </button>
-                    <div class="nav-more-menu" id="nav-more-menu">
-                        {% if use_case not in ('general', 'relationship', 'reflection', 'creative', 'play') %}<a href="{{ url_for('notes.personal_space') }}" class="{{ 'active' if active_page == 'personal_space' }}">Notes</a>{% endif %}
-                        {% if use_case not in ('general', 'relationship', 'reflection', 'play') %}<a href="{{ url_for('bonds.bonds_page') }}" class="{{ 'active' if active_page == 'bonds' }}">Bonds</a>{% endif %}
-                        {% if use_case not in ('general', 'relationship', 'discussion', 'play') %}<a href="{{ url_for('chat.messages_page') }}" class="{{ 'active' if active_page == 'messages' }}">Messages</a>{% endif %}
-                        {% if use_case not in ('creative',) %}<a href="{{ url_for('blog.blog') }}" class="{{ 'active' if active_page == 'blog' }}">Blog</a>{% endif %}
-                        {% if use_case != 'reflection' %}<a href="{{ url_for('vault.vault_page') }}" class="{{ 'active' if active_page == 'vault' }}">Private Vault</a>{% endif %}
-                        {% if use_case != 'play' %}<a href="{{ url_for('game.games_list') }}" class="{{ 'active' if active_page == 'games' }}">Games</a>{% endif %}
-                        {% if use_case not in ('discussion', 'creative') %}<a href="{{ url_for('circles.circles_page') }}" class="{{ 'active' if active_page == 'circles' }}">Trusted Circles</a>{% endif %}
-                        <a href="{{ url_for('forms.forms_list') }}" class="{{ 'active' if active_page == 'forms' }}">Forms</a>
-                        <a href="{{ url_for('pages.about') }}" class="{{ 'active' if active_page == 'login' }}">About</a>
-                    </div>
+            </nav>
+            <div class="nav-avatar-dropdown" id="nav-avatar-dropdown">
+                <button type="button" class="nav-avatar-btn" id="nav-avatar-btn" aria-expanded="false" aria-haspopup="true" aria-label="Account menu">
+                    <img src="{{ current_user.profile_image_url if current_user.profile_image_url else url_for('static', filename='default_avatar.png') }}"
+                         alt="{{ current_user.username }}" class="nav-avatar-img" width="34" height="34">
+                    <span class="nav-avatar-caret" aria-hidden="true">&#9662;</span>
+                </button>
+                <div class="nav-avatar-menu" id="nav-avatar-menu" role="menu">
+                    <a href="{{ url_for('profile.profile', username=current_user.username) }}" class="{{ 'active' if active_page == 'profile' }}" role="menuitem">Profile</a>
+                    <a href="{{ url_for('pages.about') }}" class="{{ 'active' if active_page == 'about' }}" role="menuitem">About</a>
+                    <a href="{{ url_for('profile.profile_settings', username=current_user.username) }}" class="{{ 'active' if active_page == 'settings' }}" role="menuitem">Settings</a>
+                    <a href="{{ url_for('auth.logout') }}" id="nav-logout" role="menuitem"
+                        onclick="event.preventDefault(); window.showCustomConfirm('Are you sure you want to log out?', function(confirm) { if(confirm) window.location.href='{{ url_for('auth.logout') }}'; });">Logout</a>
                 </div>
-                {% else %}
+            </div>
+            {% else %}
+            <nav class="nav-links" id="nav-links" aria-label="Primary navigation">
                 <a href="{{ url_for('pages.dashboard') }}" class="{{ 'active' if active_page == 'home' or active_page == 'dashboard' }}">Home</a>
                 <a href="{{ url_for('game.games_join') }}" class="{{ 'active' if active_page == 'game_join' }}">Join Game</a>
-                <a href="{{ url_for('auth.login', next=request.path if request.path not in ['/login', '/register', '/logout'] else url_for('pages.dashboard')) }}" class="{{ 'active' if active_page == 'login' }}" rel="nofollow">Login</a>
                 <a href="{{ url_for('auth.login', next=url_for('notes.personal_space')) }}" rel="nofollow">Notes</a>
                 <a href="{{ url_for('blog.blog') }}" class="{{ 'active' if active_page == 'blog' }}">Blog</a>
-                <a href="{{ url_for('pages.about') }}" class="{{ 'active' if active_page == 'login' }}">About</a>
-                {% endif %}
-
+                <a href="{{ url_for('pages.about') }}" class="{{ 'active' if active_page == 'about' }}">About</a>
+                <a href="{{ url_for('auth.login', next=request.path if request.path not in ['/login', '/register', '/logout'] else url_for('pages.dashboard')) }}" class="{{ 'active' if active_page == 'login' }}" rel="nofollow">Login</a>
             </nav>
+            {% endif %}
         </div>
+        {% if current_user.is_authenticated %}
+        <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
+            <a href="{{ url_for('pages.home') }}" class="mobile-bottom-item {{ 'active' if active_page == 'home' }}">
+                <i class="fas fa-home" aria-hidden="true"></i>
+                <span>Home</span>
+            </a>
+            <a href="{{ url_for('chat.messages_page') }}" class="mobile-bottom-item {{ 'active' if active_page == 'messages' or active_page == 'circles' }}">
+                <span class="mobile-bottom-icon-wrap">
+                    <i class="fas fa-comment-dots" aria-hidden="true"></i>
+                    <span id="mobile-unread-count" class="mobile-bottom-badge" style="display: none;">0</span>
+                </span>
+                <span>Messages</span>
+            </a>
+            <a href="{{ url_for('notes.personal_space') }}" class="mobile-bottom-item {{ 'active' if active_page == 'personal_space' or active_page == 'vault' }}">
+                <i class="fas fa-sticky-note" aria-hidden="true"></i>
+                <span>Notes</span>
+            </a>
+            <a href="{{ url_for('bonds.bonds_page') }}" class="mobile-bottom-item {{ 'active' if active_page == 'bonds' }}">
+                <i class="fas fa-link" aria-hidden="true"></i>
+                <span>Bonds</span>
+            </a>
+            <div class="mobile-bottom-more-wrap">
+                <button type="button" class="mobile-bottom-item {{ 'active' if active_page in ('games', 'blog') }}" id="mobile-more-btn" aria-expanded="false" aria-haspopup="true">
+                    <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+                    <span>More</span>
+                </button>
+                <div class="mobile-more-menu" id="mobile-more-menu" role="menu">
+                    <a href="{{ url_for('game.games_list') }}" class="{{ 'active' if active_page == 'games' }}" role="menuitem">Games</a>
+                    <a href="{{ url_for('blog.blog') }}" class="{{ 'active' if active_page == 'blog' }}" role="menuitem">Blog</a>
+                </div>
+            </div>
+        </nav>
+        {% endif %}
         <script nonce="{{ csp_nonce }}">
         (function(){
-            var btn = document.getElementById('nav-more-btn');
-            var menu = document.getElementById('nav-more-menu');
-            if (!btn || !menu) return;
-            btn.addEventListener('click', function(e) {
-                e.stopPropagation();
-                var open = menu.classList.toggle('open');
-                btn.setAttribute('aria-expanded', open);
-            });
-            document.addEventListener('click', function(e) {
-                if (!menu.classList.contains('open')) return;
-                if (!menu.contains(e.target) && e.target !== btn) {
-                    menu.classList.remove('open');
-                    btn.setAttribute('aria-expanded', 'false');
-                }
-            });
+            function bindToggle(btnId, menuId) {
+                var btn = document.getElementById(btnId);
+                var menu = document.getElementById(menuId);
+                if (!btn || !menu) return;
+                btn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    var open = menu.classList.toggle('open');
+                    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+                document.addEventListener('click', function(e) {
+                    if (!menu.classList.contains('open')) return;
+                    if (!menu.contains(e.target) && !btn.contains(e.target)) {
+                        menu.classList.remove('open');
+                        btn.setAttribute('aria-expanded', 'false');
+                    }
+                });
+            }
+            bindToggle('nav-avatar-btn', 'nav-avatar-menu');
+            bindToggle('mobile-more-btn', 'mobile-more-menu');
         })();
         </script>
         <div class="overlay" id="overlay"></div>
@@ -2437,14 +2444,16 @@
                 const msgCount = data.msg_count || 0;
 
                 const badge = document.getElementById('global-unread-count');
-                if (badge) {
+                const mobileBadge = document.getElementById('mobile-unread-count');
+                [badge, mobileBadge].forEach(function (el) {
+                    if (!el) return;
                     if (msgCount > 0) {
-                        badge.textContent = msgCount;
-                        badge.style.display = 'inline-block';
+                        el.textContent = msgCount > 99 ? '99+' : msgCount;
+                        el.style.display = 'inline-block';
                     } else {
-                        badge.style.display = 'none';
+                        el.style.display = 'none';
                     }
-                }
+                });
 
                 updateAppBadge(notifCount + msgCount);
             } catch (err) {

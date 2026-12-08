@@ -1,0 +1,1490 @@
+﻿    <style>
+        .vault-container {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        .vault-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid var(--border-color, #e8dcd5);
+            margin-bottom: 1rem;
+        }
+
+        .vault-header h1 {
+            font-size: 1.2rem;
+            color: var(--primary-dark-color, #3e2217);
+            margin: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .vault-header-actions {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+
+        .vault-btn {
+            background: var(--primary-color, #3e2217);
+            color: var(--text-light-color, #fff);
+            border: none;
+            border-radius: 8px;
+            padding: 0.4rem 0.9rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .vault-btn:hover {
+            opacity: 0.9;
+        }
+
+        .vault-btn-outline {
+            background: transparent;
+            color: var(--primary-color, #3e2217);
+            border: 1px solid var(--border-color, #e8dcd5);
+            border-radius: 8px;
+            padding: 0.4rem 0.7rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .vault-btn-outline:hover {
+            background: var(--surface-bg, #fdfaf9);
+        }
+
+        .vault-btn-danger {
+            background: transparent;
+            color: #c62828;
+            border: 1px solid #e0bfbf;
+            border-radius: 8px;
+            padding: 0.35rem 0.7rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        /* Lock overlay */
+        .vault-lock-overlay {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem 1rem;
+            text-align: center;
+        }
+
+        .vault-lock-overlay i {
+            font-size: 3rem;
+            color: var(--primary-color, #3e2217);
+            margin-bottom: 1rem;
+        }
+
+        .vault-lock-overlay p {
+            color: var(--text-secondary, #666);
+            font-size: 0.9rem;
+            margin-bottom: 1.5rem;
+        }
+
+        /* PIN input */
+        .pin-input-row {
+            display: flex;
+            gap: 0.6rem;
+            justify-content: center;
+            margin-bottom: 1rem;
+        }
+
+        .pin-dot {
+            width: 44px;
+            height: 52px;
+            border: 2px solid var(--border-color, #e8dcd5);
+            border-radius: 10px;
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: 700;
+            font-family: inherit;
+            color: var(--primary-dark-color, #3e2217);
+            background: var(--card-bg, #fff);
+            outline: none;
+            -webkit-text-security: disc;
+        }
+
+        .pin-dot:focus {
+            border-color: var(--primary-color, #3e2217);
+            box-shadow: 0 0 0 2px rgba(62, 34, 23, 0.15);
+        }
+
+        .pin-error {
+            color: #c62828;
+            font-size: 0.8rem;
+            text-align: center;
+            margin-top: 0.5rem;
+            min-height: 1.2rem;
+        }
+
+        /* Grid */
+        .vault-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4px;
+        }
+
+        @media (min-width: 600px) {
+            .vault-grid {
+                grid-template-columns: repeat(4, 1fr);
+                gap: 6px;
+            }
+        }
+
+        .vault-item {
+            position: relative;
+            aspect-ratio: 1;
+            border-radius: 6px;
+            overflow: hidden;
+            cursor: pointer;
+            background: var(--surface-bg, #f5ebe7);
+        }
+
+        .vault-item img,
+        .vault-item video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .vault-item-overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(62, 34, 23, 0.3);
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .vault-item-quick-delete {
+            position: absolute;
+            top: 4px;
+            left: 4px;
+            z-index: 3;
+            width: 28px;
+            height: 28px;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(198, 40, 40, 0.92);
+            color: #fff;
+            cursor: pointer;
+            display: none;
+        }
+        .vault-item:hover .vault-item-quick-delete,
+        .select-mode .vault-item-quick-delete { display: block; }
+        .select-mode .vault-item-quick-delete { display: none; }
+
+        .vault-item:hover .vault-item-overlay {
+            opacity: 1;
+        }
+
+        .vault-item-type {
+            position: absolute;
+            bottom: 4px;
+            left: 4px;
+            background: rgba(0, 0, 0, 0.5);
+            color: #fff;
+            font-size: 0.6rem;
+            padding: 2px 5px;
+            border-radius: 4px;
+        }
+
+        /* Empty state */
+        .vault-empty {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: var(--text-secondary, #666);
+        }
+
+        .vault-empty i {
+            font-size: 2.5rem;
+            color: var(--border-color, #e8dcd5);
+            margin-bottom: 0.75rem;
+        }
+
+        .vault-empty p {
+            font-size: 0.85rem;
+            margin-bottom: 1rem;
+        }
+
+        /* Upload area */
+        .vault-upload-area {
+            border: 2px dashed var(--border-color, #e8dcd5);
+            border-radius: 10px;
+            padding: 2rem 1rem;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .vault-upload-area.active {
+            display: block;
+        }
+
+        .vault-upload-area:hover,
+        .vault-upload-area.dragover {
+            border-color: var(--primary-color, #3e2217);
+        }
+
+        .vault-upload-area i {
+            font-size: 1.5rem;
+            color: var(--primary-color, #3e2217);
+            margin-bottom: 0.5rem;
+        }
+
+        .vault-upload-area p {
+            font-size: 0.8rem;
+            color: var(--text-secondary, #666);
+            margin: 0;
+        }
+
+        .vault-upload-progress {
+            display: none;
+            margin: 0.75rem 0;
+            font-size: 0.8rem;
+            color: var(--text-secondary, #666);
+            text-align: center;
+        }
+
+        .vault-upload-bar {
+            width: 100%;
+            height: 6px;
+            margin-top: 0.5rem;
+            border-radius: 999px;
+            background: var(--surface-bg, #f3ece7);
+            overflow: hidden;
+        }
+
+        .vault-upload-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--primary-color, #3e2217);
+            transition: width .2s ease;
+        }
+
+        /* Lightbox */
+        .vault-lightbox {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.92);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+
+        .vault-lightbox.active {
+            display: flex;
+        }
+
+        .vault-lightbox-close {
+            position: absolute;
+            top: 12px;
+            right: 16px;
+            color: #fff;
+            font-size: 1.5rem;
+            background: none;
+            border: none;
+            cursor: pointer;
+            z-index: 10001;
+        }
+
+        .vault-lightbox-content {
+            max-width: 90vw;
+            max-height: 80vh;
+            border-radius: 8px;
+        }
+
+        .vault-lightbox-actions {
+            display: flex;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .vault-lightbox-btn {
+            background: rgba(255, 255, 255, 0.15);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.5rem 1rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+            font-family: inherit;
+        }
+
+        .vault-lightbox-btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        .vault-lightbox-btn.danger {
+            color: #ef9a9a;
+        }
+
+        /* Item count */
+        .vault-count {
+            font-size: 0.75rem;
+            color: var(--text-secondary, #666);
+            text-align: center;
+            margin-top: 1rem;
+        }
+
+        /* Change PIN modal */
+        .vault-modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 9998;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .vault-modal-backdrop.active {
+            display: flex;
+        }
+
+        .vault-modal {
+            background: var(--card-bg, #fff);
+            border-radius: 12px;
+            padding: 1.5rem;
+            width: 320px;
+            max-width: 90vw;
+        }
+
+        .vault-modal h3 {
+            margin: 0 0 1rem 0;
+            font-size: 1rem;
+            color: var(--primary-dark-color, #3e2217);
+            text-align: center;
+        }
+
+        /* Filter chips */
+        .vault-filters {
+            display: flex;
+            gap: 0.4rem;
+            overflow-x: auto;
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.5rem;
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .vault-filters::-webkit-scrollbar { display: none; }
+        .vault-filter-chip {
+            flex-shrink: 0;
+            border: 1px solid var(--border-color, #e8dcd5);
+            border-radius: 20px;
+            padding: 0.3rem 0.75rem;
+            font-size: 0.75rem;
+            font-family: inherit;
+            cursor: pointer;
+            background: transparent;
+            color: var(--text-secondary, #666);
+            transition: background 0.15s, color 0.15s, border-color 0.15s;
+        }
+        .vault-filter-chip.active {
+            background: var(--primary-color, #3e2217);
+            color: var(--text-light-color, #fff);
+            border-color: var(--primary-color, #3e2217);
+        }
+
+        /* Storage usage bar */
+        .vault-usage {
+            margin-top: 0.75rem;
+        }
+        .vault-usage-bar {
+            height: 6px;
+            background: var(--border-color, #e8dcd5);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 0.3rem;
+        }
+        .vault-usage-fill {
+            height: 100%;
+            border-radius: 3px;
+            background: var(--primary-color, #3e2217);
+            transition: width 0.3s ease;
+        }
+        .vault-usage-fill.warn { background: #e65100; }
+        .vault-usage-fill.full { background: #c62828; }
+        .vault-usage-text {
+            font-size: 0.7rem;
+            color: var(--text-secondary, #666);
+            text-align: center;
+        }
+
+        /* Multi-select */
+        .vault-item.selectable { cursor: pointer; }
+        .vault-item-check {
+            display: none;
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            background: rgba(0,0,0,0.3);
+            z-index: 2;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            color: #fff;
+        }
+        .select-mode .vault-item-check { display: flex; }
+        .vault-item.selected .vault-item-check {
+            background: var(--primary-color, #3e2217);
+            border-color: var(--primary-color, #3e2217);
+        }
+        .vault-bulk-bar {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--card-bg, #fff);
+            border-top: 1px solid var(--border-color, #e8dcd5);
+            padding: 0.6rem 1rem;
+            z-index: 999;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .vault-bulk-bar.active { display: flex; }
+        .vault-bulk-bar .bulk-count {
+            font-size: 0.8rem;
+            color: var(--primary-dark-color, #3e2217);
+            font-weight: 600;
+        }
+        .vault-bulk-bar .bulk-actions {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        /* Info panel (replaces alert) */
+        .vault-info-panel {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--card-bg, #fff);
+            border-radius: 16px 16px 0 0;
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+            z-index: 10002;
+            max-height: 60vh;
+            overflow-y: auto;
+            padding: 1.25rem;
+        }
+        .vault-info-panel.active { display: block; }
+        .vault-info-panel h4 {
+            margin: 0 0 0.75rem;
+            font-size: 0.9rem;
+            color: var(--primary-dark-color, #3e2217);
+        }
+        .vault-info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            padding: 0.35rem 0;
+            border-bottom: 1px solid var(--border-color, #e8dcd5);
+        }
+        .vault-info-row:last-of-type { border-bottom: none; }
+        .vault-info-label { color: var(--text-secondary, #666); }
+        .vault-info-value { color: var(--primary-dark-color, #3e2217); font-weight: 500; }
+        .vault-notes-area {
+            width: 100%;
+            min-height: 60px;
+            border: 1px solid var(--border-color, #e8dcd5);
+            border-radius: 8px;
+            padding: 0.5rem;
+            font-family: inherit;
+            font-size: 0.8rem;
+            resize: vertical;
+            margin-top: 0.5rem;
+            color: var(--text-primary, #333);
+            background: var(--surface-bg, #fdfaf9);
+        }
+        .vault-notes-area:focus {
+            outline: none;
+            border-color: var(--primary-color, #3e2217);
+        }
+        .vault-info-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.3);
+            z-index: 10001;
+        }
+        .vault-info-backdrop.active { display: block; }
+
+        /* Forgot PIN link */
+        .vault-forgot-link {
+            display: block;
+            text-align: center;
+            margin-top: 0.75rem;
+            font-size: 0.75rem;
+            color: var(--primary-color, #3e2217);
+            cursor: pointer;
+            text-decoration: underline;
+        }
+        .vault-btn-danger {
+            background: #c62828;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.45rem 0.9rem;
+            font-size: 0.8rem;
+            cursor: pointer;
+            font-family: inherit;
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+        }
+        .vault-btn-danger:hover { background: #b71c1c; }
+    </style>
+
+    <div class="vault-container">
+        <div class="vault-header">
+            <h1> Private Vault</h1>
+            <div class="vault-header-actions" id="vault-header-actions" style="display: none;">
+                <button class="vault-btn-outline" onclick="toggleUploadArea()" title="Add"><i
+                        class="fas fa-plus"></i></button>
+                <button class="vault-btn-outline" id="vault-select-btn" onclick="toggleSelectMode()" title="Select"><i
+                        class="fas fa-check-double"></i></button>
+                <button class="vault-btn-outline" onclick="showChangePinModal()" title="Change PIN"><i
+                        class="fas fa-key"></i></button>
+                <button class="vault-btn-outline" onclick="lockVault()" title="Lock"><i
+                        class="fas fa-lock"></i></button>
+            </div>
+        </div>
+
+        <!-- Setup overlay (when no PIN yet) -->
+        {% if not has_vault_pin %}
+        <div id="vault-setup-screen" class="vault-lock-overlay">
+            <p>Create a 4-digit PIN for your Private Vault</p>
+            <div style="display:flex;flex-direction:column;gap:0.75rem;align-items:center;max-width:260px;width:100%;">
+                <input type="password" id="vault-setup-pin-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="4-digit PIN" autocomplete="new-password"
+                    style="width:100%;padding:0.55rem 0.75rem;border:1px solid var(--border-color,#e8dcd5);border-radius:8px;text-align:center;font-size:1.05rem;letter-spacing:0.3em;">
+                <input type="password" id="vault-setup-confirm-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="Confirm PIN" autocomplete="new-password"
+                    style="width:100%;padding:0.55rem 0.75rem;border:1px solid var(--border-color,#e8dcd5);border-radius:8px;text-align:center;font-size:1.05rem;letter-spacing:0.3em;">
+                <div class="pin-error" id="vault-tab-setup-error"></div>
+                <button type="button" class="vault-btn" id="vault-tab-setup-btn" style="width:100%;">Create PIN</button>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Lock overlay (PIN entry) -->
+        <div id="vault-lock-screen" class="vault-lock-overlay" {% if not has_vault_pin or vault_unlocked %}style="display:none" {% endif %}>
+            <p>Enter your 4-digit PIN to unlock</p>
+            <div class="pin-input-row" id="unlock-pin-row">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+            </div>
+            <div class="pin-error" id="unlock-pin-error"></div>
+            <a class="vault-forgot-link" onclick="showForgotPinModal()">Forgot PIN?</a>
+        </div>
+
+        <!-- Vault content (shown when unlocked) -->
+        <div id="vault-content" {% if not vault_unlocked %}style="display:none" {% endif %}>
+            <!-- Upload area (hidden by default, toggled by + button) -->
+            <div id="vault-upload-area" class="vault-upload-area"
+                onclick="document.getElementById('vault-file-input').click()">
+                <i class="fas fa-cloud-arrow-up"></i>
+                <p>Tap to select photos, videos, or documents<br><small>Max {{ (max_file_size / (1024*1024)) | int }}MB
+                        per file</small></p>
+            </div>
+            <input type="file" id="vault-file-input" accept="image/*,video/*,.pdf,.doc,.docx,.txt" style="display:none"
+                multiple>
+            <div class="vault-upload-progress" id="vault-upload-progress"><span id="vault-upload-label">Encrypting &amp; uploading...</span><div class="vault-upload-bar"><div class="vault-upload-bar-fill" id="vault-upload-bar-fill"></div></div></div>
+
+            <!-- Filter chips -->
+            <div class="vault-filters" id="vault-filters">
+                <button class="vault-filter-chip active" data-filter="" onclick="applyFilter(this)">All</button>
+                <button class="vault-filter-chip" data-filter="image" onclick="applyFilter(this)">Images</button>
+                <button class="vault-filter-chip" data-filter="video" onclick="applyFilter(this)">Videos</button>
+                <button class="vault-filter-chip" data-filter="document" onclick="applyFilter(this)">Documents</button>
+                <button class="vault-filter-chip" data-filter="" data-sort="recent" onclick="applyFilter(this)">Recent</button>
+            </div>
+
+            <!-- Items grid -->
+            <div class="vault-grid" id="vault-grid"></div>
+
+            <!-- Empty state -->
+            <div class="vault-empty" id="vault-empty" style="display:none">
+                <i class="fas fa-vault"></i>
+                <p>Your vault is empty</p>
+                <button class="vault-btn" onclick="toggleUploadArea()">Add your first item</button>
+            </div>
+
+            <!-- Storage usage bar -->
+            <div class="vault-usage" id="vault-usage">
+                <div class="vault-usage-bar"><div class="vault-usage-fill" id="vault-usage-fill"></div></div>
+                <div class="vault-usage-text" id="vault-usage-text"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox -->
+    <div class="vault-lightbox" id="vault-lightbox">
+        <button class="vault-lightbox-close" onclick="closeLightbox()">&times;</button>
+        <img id="vault-lightbox-img" class="vault-lightbox-content" style="display:none">
+        <video id="vault-lightbox-vid" class="vault-lightbox-content" controls style="display:none"></video>
+        <div id="vault-lightbox-doc" class="vault-lightbox-content" style="display:none;text-align:center;color:#fff;">
+            <i class="fas fa-file" style="font-size:4rem;opacity:.8;"></i>
+            <p id="vault-lightbox-doc-name" style="margin:.75rem 0 0;"></p>
+        </div>
+        <div class="vault-lightbox-actions">
+            <button class="vault-lightbox-btn" id="vault-lightbox-info-btn" onclick="showLightboxInfo()">
+                <i class="fas fa-info-circle"></i> Info
+            </button>
+            <a class="vault-lightbox-btn" id="vault-lightbox-download-btn" href="#" target="_blank" download>
+                <i class="fas fa-download"></i> Download
+            </a>
+            <button class="vault-lightbox-btn danger" id="vault-lightbox-delete-btn" onclick="deleteLightboxItem()">
+                <i class="fas fa-trash"></i> Delete
+            </button>
+        </div>
+    </div>
+
+    <!-- Change PIN modal -->
+    <div class="vault-modal-backdrop" id="change-pin-modal">
+        <div class="vault-modal">
+            <h3>Change Vault PIN</h3>
+            <label
+                style="font-size:0.75rem; color: var(--text-secondary, #666); display: block; margin-bottom: 0.5rem; text-align: center;">Current
+                PIN</label>
+            <div class="pin-input-row" id="change-pin-current-row">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+            </div>
+            <label
+                style="font-size:0.75rem; color: var(--text-secondary, #666); display: block; margin-bottom: 0.5rem; text-align: center;">New
+                PIN</label>
+            <div class="pin-input-row" id="change-pin-new-row">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+            </div>
+            <label
+                style="font-size:0.75rem; color: var(--text-secondary, #666); display: block; margin-bottom: 0.5rem; text-align: center;">Confirm
+                New PIN</label>
+            <div class="pin-input-row" id="change-pin-confirm-row">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+            </div>
+            <div class="pin-error" id="change-pin-error"></div>
+            <div style="display: flex; gap: 0.5rem; justify-content: center; margin-top: 1rem;">
+                <button class="vault-btn-outline" onclick="hideChangePinModal()">Cancel</button>
+                <button class="vault-btn" onclick="submitChangePin()">Change PIN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Forgot PIN modal -->
+    <div class="vault-modal-backdrop" id="forgot-pin-modal">
+        <div class="vault-modal">
+            <h3 id="forgot-pin-title">Reset Vault PIN</h3>
+            <div id="forgot-pin-step1">
+                <p style="font-size:0.8rem; color:var(--text-secondary,#666); text-align:center; margin-bottom:1rem;">We'll send a verification code to your email address.</p>
+                <div style="display:flex; gap:0.5rem; justify-content:center;">
+                    <button class="vault-btn-outline" onclick="hideForgotPinModal()">Cancel</button>
+                    <button class="vault-btn" onclick="requestForgotPinCode()">Send Code</button>
+                </div>
+                <div class="pin-error" id="forgot-pin-error1"></div>
+            </div>
+            <div id="forgot-pin-step2" style="display:none">
+                <p style="font-size:0.8rem; color:var(--text-secondary,#666); text-align:center; margin-bottom:0.5rem;" id="forgot-pin-email-msg"></p>
+                <label style="font-size:0.75rem; color:var(--text-secondary,#666); display:block; margin-bottom:0.3rem; text-align:center;">6-digit code</label>
+                <input type="tel" id="forgot-pin-code" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" style="width:100%; text-align:center; font-size:1.2rem; letter-spacing:6px; padding:0.5rem; border:1px solid var(--border-color,#e8dcd5); border-radius:8px; font-family:inherit; margin-bottom:0.75rem;">
+                <label style="font-size:0.75rem; color:var(--text-secondary,#666); display:block; margin-bottom:0.3rem; text-align:center;">New 4-digit PIN</label>
+                <div class="pin-input-row" id="forgot-pin-new-row">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                </div>
+                <label style="font-size:0.75rem; color:var(--text-secondary,#666); display:block; margin-bottom:0.3rem; text-align:center;">Confirm PIN</label>
+                <div class="pin-input-row" id="forgot-pin-confirm-row">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                    <input type="tel" class="pin-dot" maxlength="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+                </div>
+                <div class="pin-error" id="forgot-pin-error2"></div>
+                <div style="display:flex; gap:0.5rem; justify-content:center; margin-top:0.75rem;">
+                    <button class="vault-btn-outline" onclick="hideForgotPinModal()">Cancel</button>
+                    <button class="vault-btn" onclick="submitForgotPinReset()">Reset PIN</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Info panel -->
+    <div class="vault-info-backdrop" id="vault-info-backdrop" onclick="closeInfoPanel()"></div>
+    <div class="vault-info-panel" id="vault-info-panel">
+        <h4 id="info-panel-filename"></h4>
+        <div class="vault-info-row"><span class="vault-info-label">Type</span><span class="vault-info-value" id="info-panel-type"></span></div>
+        <div class="vault-info-row"><span class="vault-info-label">Size</span><span class="vault-info-value" id="info-panel-size"></span></div>
+        <div class="vault-info-row"><span class="vault-info-label">Uploaded</span><span class="vault-info-value" id="info-panel-date"></span></div>
+        <label style="font-size:0.75rem; color:var(--text-secondary,#666); display:block; margin-top:0.75rem;">Notes</label>
+        <textarea class="vault-notes-area" id="info-panel-notes" placeholder="Add a private note..."></textarea>
+        <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:0.5rem;">
+            <button class="vault-btn-outline" onclick="closeInfoPanel()">Close</button>
+            <button class="vault-btn" onclick="saveInfoNotes()">Save Notes</button>
+        </div>
+    </div>
+
+    <!-- Bulk action bar -->
+    <div class="vault-bulk-bar" id="vault-bulk-bar">
+        <span class="bulk-count" id="bulk-count">0 selected</span>
+        <div class="bulk-actions">
+            <button class="vault-btn-outline" onclick="selectAllItems()">Select All</button>
+            <button class="vault-btn-danger" onclick="bulkDeleteSelected()"><i class="fas fa-trash"></i> Delete</button>
+        </div>
+    </div>
+
+<script>
+    (function () {
+        const csrfToken = '{{ csrf_token() }}';
+        const maxItems = {{ max_items }};
+    let vaultItems = [];
+    let currentLightboxItem = null;
+    let selectMode = false;
+    let selectedIds = new Set();
+    let currentFilter = '';
+    let currentSort = 'newest';
+
+    // --- PIN input auto-advance ---
+    function setupPinRow(rowId, onComplete) {
+        const row = document.getElementById(rowId);
+        if (!row) return;
+        const inputs = row.querySelectorAll('.pin-dot');
+        inputs.forEach(function (inp, i) {
+            inp.addEventListener('input', function () {
+                this.value = this.value.replace(/\D/g, '').slice(0, 1);
+                if (this.value && i < inputs.length - 1) {
+                    inputs[i + 1].focus();
+                }
+                if (i === inputs.length - 1 && this.value) {
+                    var pin = '';
+                    inputs.forEach(function (el) { pin += el.value; });
+                    if (pin.length === inputs.length && onComplete) onComplete(pin);
+                }
+            });
+            inp.addEventListener('keydown', function (e) {
+                if (e.key === 'Backspace' && !this.value && i > 0) {
+                    inputs[i - 1].focus();
+                    inputs[i - 1].value = '';
+                }
+            });
+            inp.addEventListener('focus', function () { this.select(); });
+        });
+    }
+
+    function clearPinRow(rowId) {
+        var row = document.getElementById(rowId);
+        if (!row) return;
+        row.querySelectorAll('.pin-dot').forEach(function (inp) { inp.value = ''; });
+        var first = row.querySelector('.pin-dot');
+        if (first) first.focus();
+    }
+
+    function getPinValue(rowId) {
+        var row = document.getElementById(rowId);
+        if (!row) return '';
+        var pin = '';
+        row.querySelectorAll('.pin-dot').forEach(function (inp) { pin += inp.value; });
+        return pin;
+    }
+
+    // --- Unlock ---
+    setupPinRow('unlock-pin-row', function (pin) {
+        document.getElementById('unlock-pin-error').textContent = '';
+        fetch('/api/vault/unlock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify({ pin: pin })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                document.getElementById('vault-lock-screen').style.display = 'none';
+                document.getElementById('vault-content').style.display = 'block';
+                document.getElementById('vault-header-actions').style.display = 'flex';
+                loadItems();
+            } else {
+                document.getElementById('unlock-pin-error').textContent = d.error || 'Incorrect PIN';
+                clearPinRow('unlock-pin-row');
+            }
+        }).catch(function () {
+            document.getElementById('unlock-pin-error').textContent = 'Connection lost. Check your internet and try again.';
+            clearPinRow('unlock-pin-row');
+        });
+    });
+
+    // If already unlocked, load items
+    {% if vault_unlocked %}
+    document.getElementById('vault-header-actions').style.display = 'flex';
+    loadItems();
+    {% endif %}
+
+    // --- Lock ---
+    window.lockVault = function () {
+        fetch('/api/vault/lock', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken }
+        }).then(function () {
+            window.location.href = '{{ url_for("profile.profile", username=current_user.username) }}';
+        });
+    };
+
+    // --- Filters ---
+    window.applyFilter = function (chip) {
+        document.querySelectorAll('.vault-filter-chip').forEach(function (c) { c.classList.remove('active'); });
+        chip.classList.add('active');
+        currentFilter = chip.getAttribute('data-filter') || '';
+        currentSort = chip.getAttribute('data-sort') || 'newest';
+        loadItems();
+    };
+
+    // --- Load items ---
+    function loadItems(page) {
+        page = page || 1;
+        var url = '/api/vault/items?page=' + page + '&per_page=50';
+        if (currentFilter) url += '&type=' + currentFilter;
+        if (currentSort && currentSort !== 'newest') url += '&sort=' + currentSort;
+        fetch(url, {
+            headers: { 'X-CSRFToken': csrfToken }
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.items) {
+                vaultItems = d.items;
+                renderGrid(d.items, d.total);
+                updateUsageBar(d.total_all || d.total);
+            }
+        });
+    }
+
+    // --- Storage usage bar ---
+    function updateUsageBar(totalAll) {
+        var fill = document.getElementById('vault-usage-fill');
+        var text = document.getElementById('vault-usage-text');
+        var pct = Math.min(100, Math.round((totalAll / maxItems) * 100));
+        fill.style.width = pct + '%';
+        fill.className = 'vault-usage-fill';
+        if (pct >= 90) fill.classList.add('full');
+        else if (pct >= 70) fill.classList.add('warn');
+        text.textContent = totalAll + ' / ' + maxItems + ' items used';
+    }
+
+    function renderGrid(items, total) {
+        var grid = document.getElementById('vault-grid');
+        var empty = document.getElementById('vault-empty');
+
+        grid.innerHTML = '';
+        if (!items || items.length === 0) {
+            empty.style.display = 'block';
+            return;
+        }
+        empty.style.display = 'none';
+
+        items.forEach(function (item, idx) {
+            var div = document.createElement('div');
+            div.className = 'vault-item';
+            div.setAttribute('data-idx', idx);
+            div.setAttribute('data-id', item.id);
+
+            // Checkbox overlay for select mode
+            var chk = document.createElement('span');
+            chk.className = 'vault-item-check';
+            chk.innerHTML = '<i class="fas fa-check"></i>';
+            div.appendChild(chk);
+
+            var quickDelete = document.createElement('button');
+            quickDelete.type = 'button';
+            quickDelete.className = 'vault-item-quick-delete';
+            quickDelete.title = 'Delete item';
+            quickDelete.setAttribute('aria-label', 'Delete ' + (item.filename || 'item'));
+            quickDelete.innerHTML = '<i class="fas fa-trash"></i>';
+            quickDelete.onclick = function (event) {
+                event.stopPropagation();
+                deleteVaultItem(item);
+            };
+            div.appendChild(quickDelete);
+
+            div.onclick = function () {
+                if (selectMode) {
+                    toggleItemSelection(div, item.id);
+                } else {
+                    openLightbox(item);
+                }
+            };
+
+            if (item.thumbnail && item.media_type !== 'document') {
+                var img = document.createElement('img');
+                img.src = item.thumbnail;
+                img.alt = item.filename || 'Vault item';
+                img.loading = 'lazy';
+                div.appendChild(img);
+            } else {
+                var icon = document.createElement('div');
+                icon.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;';
+                var iconClass = 'fas fa-file';
+                if (item.media_type === 'image') iconClass = 'fas fa-image';
+                else if (item.media_type === 'video') iconClass = 'fas fa-video';
+                else if (item.mime_type && item.mime_type.includes('pdf')) iconClass = 'fas fa-file-pdf';
+                icon.innerHTML = '<i class="' + iconClass + '" style="font-size:1.5rem;color:var(--primary-color,#3e2217);opacity:0.5;"></i>';
+                div.appendChild(icon);
+            }
+
+            if (item.media_type === 'video') {
+                var badge = document.createElement('span');
+                badge.className = 'vault-item-type';
+                badge.innerHTML = '<i class="fas fa-play"></i>';
+                div.appendChild(badge);
+            } else if (item.media_type === 'document') {
+                var badge2 = document.createElement('span');
+                badge2.className = 'vault-item-type';
+                badge2.textContent = item.filename ? item.filename.split('.').pop().toUpperCase() : 'DOC';
+                div.appendChild(badge2);
+            }
+
+            grid.appendChild(div);
+        });
+    }
+
+    // --- Multi-select ---
+    window.toggleSelectMode = function () {
+        selectMode = !selectMode;
+        selectedIds.clear();
+        var grid = document.getElementById('vault-grid');
+        var btn = document.getElementById('vault-select-btn');
+        var bar = document.getElementById('vault-bulk-bar');
+        if (selectMode) {
+            grid.classList.add('select-mode');
+            btn.classList.add('active');
+            btn.style.background = 'var(--primary-color, #3e2217)';
+            btn.style.color = '#fff';
+            bar.classList.add('active');
+        } else {
+            grid.classList.remove('select-mode');
+            btn.classList.remove('active');
+            btn.style.background = '';
+            btn.style.color = '';
+            bar.classList.remove('active');
+            grid.querySelectorAll('.vault-item.selected').forEach(function (el) {
+                el.classList.remove('selected');
+            });
+        }
+        updateBulkCount();
+    };
+
+    function toggleItemSelection(div, id) {
+        if (selectedIds.has(id)) {
+            selectedIds.delete(id);
+            div.classList.remove('selected');
+        } else {
+            selectedIds.add(id);
+            div.classList.add('selected');
+        }
+        updateBulkCount();
+    }
+
+    function updateBulkCount() {
+        document.getElementById('bulk-count').textContent = selectedIds.size + ' selected';
+    }
+
+    window.selectAllItems = function () {
+        var grid = document.getElementById('vault-grid');
+        var allSelected = selectedIds.size === vaultItems.length;
+        if (allSelected) {
+            selectedIds.clear();
+            grid.querySelectorAll('.vault-item').forEach(function (el) { el.classList.remove('selected'); });
+        } else {
+            vaultItems.forEach(function (item) { selectedIds.add(item.id); });
+            grid.querySelectorAll('.vault-item').forEach(function (el) { el.classList.add('selected'); });
+        }
+        updateBulkCount();
+    };
+
+    window.bulkDeleteSelected = function () {
+        if (selectedIds.size === 0) return;
+        if (!confirm('Delete ' + selectedIds.size + ' item(s) from your vault? This cannot be undone.')) return;
+        fetch('/api/vault/items/bulk-delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify({ ids: Array.from(selectedIds) })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                selectedIds.clear();
+                updateBulkCount();
+                loadItems();
+            } else {
+                alert(d.error || 'Delete failed');
+            }
+        });
+    };
+
+    // --- Upload ---
+    window.toggleUploadArea = function () {
+        var area = document.getElementById('vault-upload-area');
+        area.classList.toggle('active');
+    };
+
+    var fileInput = document.getElementById('vault-file-input');
+    if (fileInput) {
+        fileInput.addEventListener('change', function () {
+            if (!this.files || !this.files.length) return;
+            uploadFiles(Array.from(this.files));
+            this.value = '';
+        });
+    }
+
+    // Drag and drop
+    var uploadArea = document.getElementById('vault-upload-area');
+    if (uploadArea) {
+        uploadArea.addEventListener('dragover', function (e) {
+            e.preventDefault();
+            this.classList.add('dragover');
+        });
+        uploadArea.addEventListener('dragleave', function () {
+            this.classList.remove('dragover');
+        });
+        uploadArea.addEventListener('drop', function (e) {
+            e.preventDefault();
+            this.classList.remove('dragover');
+            if (e.dataTransfer.files.length) uploadFiles(Array.from(e.dataTransfer.files));
+        });
+    }
+
+    // Status text lives in its own node so updating it never wipes the
+    // progress-bar markup that the next upload depends on.
+    function getUploadLabel() {
+        return document.getElementById('vault-upload-label');
+    }
+
+    function uploadFiles(files) {
+        var progress = document.getElementById('vault-upload-progress');
+        var barFill = document.getElementById('vault-upload-bar-fill');
+        progress.style.display = 'block';
+        barFill.style.width = '0%';
+
+        // Upload sequentially so the progress bar reflects one file at a time.
+        var queue = files.slice();
+        var completed = 0;
+        var failed = 0;
+
+        function next() {
+            if (!queue.length) {
+                if (failed) {
+                    getUploadLabel().textContent = failed + ' upload(s) failed';
+                    setTimeout(function () { progress.style.display = 'none'; }, 3000);
+                } else {
+                    progress.style.display = 'none';
+                }
+                barFill.style.width = '0%';
+                document.getElementById('vault-upload-area').classList.remove('active');
+                loadItems();
+                return;
+            }
+            uploadOne(queue.shift(), files.length, completed, function (ok) {
+                completed++;
+                if (!ok) failed++;
+                next();
+            });
+        }
+        next();
+    }
+
+    function uploadOne(file, total, index, onDone) {
+        var barFill = document.getElementById('vault-upload-bar-fill');
+        getUploadLabel().textContent = 'Uploading ' + file.name + ' (' + (index + 1) + '/' + total + ')...';
+        barFill.style.width = '0%';
+
+        var thumbnailPromise;
+        if (file.type && file.type.startsWith('image/')) {
+            thumbnailPromise = generateThumbnail(file);
+        } else if (file.type && file.type.startsWith('video/')) {
+            thumbnailPromise = generateVideoThumbnail(file);
+        } else {
+            thumbnailPromise = Promise.resolve('');
+        }
+
+        thumbnailPromise.then(function (thumbData) {
+            var fd = new FormData();
+            fd.append('file', file);
+            if (thumbData) fd.append('thumbnail', thumbData);
+
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', '/api/vault/upload');
+            xhr.setRequestHeader('X-CSRFToken', csrfToken);
+            xhr.upload.addEventListener('progress', function (e) {
+                if (e.lengthComputable) {
+                    barFill.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+                }
+            });
+            xhr.addEventListener('load', function () {
+                var d = {};
+                try { d = JSON.parse(xhr.responseText); } catch (err) { d = { error: 'Upload failed' }; }
+                barFill.style.width = '100%';
+                if (d.error) {
+                    getUploadLabel().textContent = file.name + ': ' + d.error;
+                    setTimeout(function () {
+                        getUploadLabel().textContent = 'Encrypting & uploading...';
+                    }, 3000);
+                }
+                onDone(!d.error);
+            });
+            xhr.addEventListener('error', function () {
+                getUploadLabel().textContent = file.name + ': Upload failed';
+                onDone(false);
+            });
+            xhr.send(fd);
+        });
+    }
+
+    function generateThumbnail(file) {
+        return new Promise(function (resolve) {
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                var img = new Image();
+                img.onload = function () {
+                    var canvas = document.createElement('canvas');
+                    var size = 200;
+                    var w = img.width, h = img.height;
+                    if (w > h) { canvas.width = size; canvas.height = Math.round(h * size / w); }
+                    else { canvas.height = size; canvas.width = Math.round(w * size / h); }
+                    var ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    resolve(canvas.toDataURL('image/jpeg', 0.6));
+                };
+                img.onerror = function () { resolve(''); };
+                img.src = e.target.result;
+            };
+            reader.onerror = function () { resolve(''); };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function generateVideoThumbnail(file) {
+        return new Promise(function (resolve) {
+            try {
+                var video = document.createElement('video');
+                video.preload = 'metadata';
+                video.muted = true;
+                video.onloadeddata = function () {
+                    video.currentTime = Math.min(1, video.duration / 4);
+                };
+                video.onseeked = function () {
+                    var canvas = document.createElement('canvas');
+                    var size = 200;
+                    var w = video.videoWidth, h = video.videoHeight;
+                    if (w > h) { canvas.width = size; canvas.height = Math.round(h * size / w); }
+                    else { canvas.height = size; canvas.width = Math.round(w * size / h); }
+                    var ctx = canvas.getContext('2d');
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    URL.revokeObjectURL(video.src);
+                    resolve(canvas.toDataURL('image/jpeg', 0.6));
+                };
+                video.onerror = function () { resolve(''); };
+                video.src = URL.createObjectURL(file);
+            } catch (e) { resolve(''); }
+        });
+    }
+
+    // --- Lightbox ---
+    window.openLightbox = function (item) {
+        currentLightboxItem = item;
+        var lb = document.getElementById('vault-lightbox');
+        var img = document.getElementById('vault-lightbox-img');
+        var vid = document.getElementById('vault-lightbox-vid');
+
+        img.style.display = 'none';
+        vid.style.display = 'none';
+        var doc = document.getElementById('vault-lightbox-doc');
+        doc.style.display = 'none';
+        img.src = '';
+        vid.src = '';
+
+        var serveUrl = '/api/vault/serve/' + item.id;
+        var dlBtn = document.getElementById('vault-lightbox-download-btn');
+        if (dlBtn) {
+            dlBtn.href = serveUrl;
+            dlBtn.setAttribute('download', item.filename || 'vault_item');
+        }
+
+        if (item.media_type === 'image') {
+            img.src = serveUrl;
+            img.style.display = 'block';
+        } else if (item.media_type === 'video') {
+            vid.src = serveUrl;
+            vid.style.display = 'block';
+        } else {
+            document.getElementById('vault-lightbox-doc-name').textContent = item.filename || 'Document';
+            doc.style.display = 'block';
+        }
+
+        lb.classList.add('active');
+        document.body.style.overflow = 'hidden';
+    };
+
+    // --- Info panel (replaces alert) ---
+    window.showLightboxInfo = function () {
+        if (!currentLightboxItem) return;
+        var item = currentLightboxItem;
+        document.getElementById('info-panel-filename').textContent = item.filename || 'Unnamed';
+        document.getElementById('info-panel-type').textContent = item.mime_type || item.media_type;
+        var sizeStr = item.file_size ? (item.file_size / (1024 * 1024) >= 1 ? (item.file_size / (1024 * 1024)).toFixed(1) + ' MB' : (item.file_size / 1024).toFixed(1) + ' KB') : 'Unknown';
+        document.getElementById('info-panel-size').textContent = sizeStr;
+        document.getElementById('info-panel-date').textContent = item.created_at ? new Date(item.created_at).toLocaleString() : 'Unknown';
+        document.getElementById('info-panel-notes').value = item.notes || '';
+        document.getElementById('vault-info-backdrop').classList.add('active');
+        document.getElementById('vault-info-panel').classList.add('active');
+    };
+
+    window.closeInfoPanel = function () {
+        document.getElementById('vault-info-backdrop').classList.remove('active');
+        document.getElementById('vault-info-panel').classList.remove('active');
+    };
+
+    window.saveInfoNotes = function () {
+        if (!currentLightboxItem) return;
+        var notes = document.getElementById('info-panel-notes').value.trim();
+        fetch('/api/vault/items/' + currentLightboxItem.id + '/notes', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify({ notes: notes })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                currentLightboxItem.notes = notes;
+                closeInfoPanel();
+            } else {
+                alert(d.error || 'Failed to save notes');
+            }
+        });
+    };
+
+    window.closeLightbox = function () {
+        var lb = document.getElementById('vault-lightbox');
+        lb.classList.remove('active');
+        document.body.style.overflow = '';
+        document.getElementById('vault-lightbox-img').src = '';
+        var vid = document.getElementById('vault-lightbox-vid');
+        vid.pause();
+        vid.src = '';
+        currentLightboxItem = null;
+    };
+
+    // Close lightbox on backdrop click
+    document.getElementById('vault-lightbox').addEventListener('click', function (e) {
+        if (e.target === this) closeLightbox();
+    });
+
+    // Close on Escape
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeLightbox();
+            closeInfoPanel();
+            hideChangePinModal();
+            hideForgotPinModal();
+        }
+    });
+
+    window.deleteLightboxItem = function () {
+        if (!currentLightboxItem) return;
+        deleteVaultItem(currentLightboxItem);
+    };
+
+    function deleteVaultItem(item) {
+        if (!item || !confirm('Delete this item from your vault? This cannot be undone.')) return;
+        fetch('/api/vault/items/' + item.id, {
+            method: 'DELETE',
+            headers: { 'X-CSRFToken': csrfToken }
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                if (currentLightboxItem && currentLightboxItem.id === item.id) closeLightbox();
+                loadItems();
+            } else {
+                alert(d.error || 'Delete failed');
+            }
+        });
+    };
+
+    // --- Change PIN ---
+    window.showChangePinModal = function () {
+        document.getElementById('change-pin-modal').classList.add('active');
+        document.getElementById('change-pin-error').textContent = '';
+        clearPinRow('change-pin-current-row');
+        clearPinRow('change-pin-new-row');
+        clearPinRow('change-pin-confirm-row');
+    };
+
+    window.hideChangePinModal = function () {
+        document.getElementById('change-pin-modal').classList.remove('active');
+    };
+
+    window.submitChangePin = function () {
+        var currentPin = getPinValue('change-pin-current-row');
+        var newPin = getPinValue('change-pin-new-row');
+        var confirmPin = getPinValue('change-pin-confirm-row');
+        var err = document.getElementById('change-pin-error');
+
+        if (currentPin.length !== 4) { err.textContent = 'Enter your current 4-digit PIN'; return; }
+        if (newPin.length !== 4) { err.textContent = 'Enter a new 4-digit PIN'; return; }
+        if (newPin !== confirmPin) { err.textContent = 'New PINs do not match'; return; }
+
+        fetch('/api/vault/change-pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify({ current_pin: currentPin, new_pin: newPin, confirm: confirmPin })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                hideChangePinModal();
+                alert('PIN changed successfully');
+            } else {
+                err.textContent = d.error || 'Failed to change PIN';
+            }
+        }).catch(function () {
+            err.textContent = 'Connection lost. Check your internet and try again.';
+        });
+    };
+
+    // --- Forgot PIN ---
+    window.showForgotPinModal = function () {
+        document.getElementById('forgot-pin-modal').classList.add('active');
+        document.getElementById('forgot-pin-step1').style.display = 'block';
+        document.getElementById('forgot-pin-step2').style.display = 'none';
+        document.getElementById('forgot-pin-error1').textContent = '';
+        document.getElementById('forgot-pin-error2').textContent = '';
+    };
+
+    window.hideForgotPinModal = function () {
+        document.getElementById('forgot-pin-modal').classList.remove('active');
+    };
+
+    window.requestForgotPinCode = function () {
+        var err = document.getElementById('forgot-pin-error1');
+        err.textContent = 'Sending...';
+        fetch('/api/vault/forgot-pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken }
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                document.getElementById('forgot-pin-step1').style.display = 'none';
+                document.getElementById('forgot-pin-step2').style.display = 'block';
+                document.getElementById('forgot-pin-email-msg').textContent = 'Code sent to ' + (d.masked_email || 'your email');
+                document.getElementById('forgot-pin-code').focus();
+            } else {
+                err.textContent = d.error || 'Failed to send code';
+            }
+        }).catch(function () {
+            err.textContent = 'Connection lost. Check your internet and try again.';
+        });
+    };
+
+    window.submitForgotPinReset = function () {
+        var err = document.getElementById('forgot-pin-error2');
+        var code = document.getElementById('forgot-pin-code').value.trim();
+        var newPin = getPinValue('forgot-pin-new-row');
+        var confirmPin = getPinValue('forgot-pin-confirm-row');
+
+        if (!code || code.length !== 6) { err.textContent = 'Enter the 6-digit code'; return; }
+        if (newPin.length !== 4) { err.textContent = 'Enter a new 4-digit PIN'; return; }
+        if (newPin !== confirmPin) { err.textContent = 'PINs do not match'; return; }
+
+        fetch('/api/vault/reset-pin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+            body: JSON.stringify({ code: code, new_pin: newPin, confirm: confirmPin })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+            if (d.success) {
+                hideForgotPinModal();
+                document.getElementById('vault-lock-screen').style.display = 'none';
+                document.getElementById('vault-content').style.display = 'block';
+                document.getElementById('vault-header-actions').style.display = 'flex';
+                loadItems();
+            } else {
+                err.textContent = d.error || 'Reset failed';
+                clearPinRow('forgot-pin-new-row');
+                clearPinRow('forgot-pin-confirm-row');
+            }
+        }).catch(function () {
+            err.textContent = 'Connection lost. Check your internet and try again.';
+        });
+    };
+
+    // Setup PIN rows
+    var tabSetupBtn = document.getElementById('vault-tab-setup-btn');
+    if (tabSetupBtn) {
+        tabSetupBtn.addEventListener('click', function () {
+            var pinEl = document.getElementById('vault-setup-pin-input');
+            var confirmEl = document.getElementById('vault-setup-confirm-input');
+            var errEl = document.getElementById('vault-tab-setup-error');
+            var pin = (pinEl && pinEl.value || '').trim();
+            var confirm = (confirmEl && confirmEl.value || '').trim();
+            if (!/^\d{4}$/.test(pin)) {
+                if (errEl) errEl.textContent = 'Enter a 4-digit numeric PIN.';
+                return;
+            }
+            if (pin !== confirm) {
+                if (errEl) errEl.textContent = 'PINs do not match.';
+                return;
+            }
+            if (errEl) errEl.textContent = '';
+            fetch('/api/vault/setup-pin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({ pin: pin, confirm: confirm })
+            }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+              .then(function (res) {
+                if (res.ok && res.data.success) {
+                    var setupScreen = document.getElementById('vault-setup-screen');
+                    if (setupScreen) setupScreen.style.display = 'none';
+                    document.getElementById('vault-content').style.display = 'block';
+                    document.getElementById('vault-header-actions').style.display = 'flex';
+                    loadItems();
+                } else if (errEl) {
+                    errEl.textContent = (res.data && res.data.error) || 'Could not create PIN.';
+                }
+            }).catch(function () {
+                if (errEl) errEl.textContent = 'Connection lost. Check your internet and try again.';
+            });
+        });
+    }
+    setupPinRow('change-pin-current-row');
+    setupPinRow('change-pin-new-row');
+    setupPinRow('change-pin-confirm-row');
+    setupPinRow('forgot-pin-new-row');
+    setupPinRow('forgot-pin-confirm-row');
+
+    // Close modals on backdrop click
+    ['change-pin-modal', 'forgot-pin-modal'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener('click', function (e) {
+            if (e.target === this) {
+                this.classList.remove('active');
+            }
+        });
+    });
+}) ();
+</script>

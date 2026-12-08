@@ -430,9 +430,18 @@ def personal_space_tab(tab_name):
             notes_page=notes_page,
             saved_page=saved_page
         )
-    elif tab_name == 'forms':
-        user_forms = _get_user_forms_data(m, current_user.id)
-        return render_template('personal_space_tab_forms.html', user_forms=user_forms)
+    elif tab_name == 'vault':
+        from blueprints.vault import _vault_unlocked
+        from config import TIER_LIMITS, VAULT_MAX_FILE_SIZE
+        has_vault_pin = bool(user.get('vault_pin_hash')) if user else False
+        tier = getattr(current_user, 'account_tier', 'free')
+        max_items = TIER_LIMITS.get(tier, TIER_LIMITS['free']).get('max_vault_items', 20)
+        return render_template('personal_space_tab_vault.html',
+            has_vault_pin=has_vault_pin,
+            vault_unlocked=_vault_unlocked() if has_vault_pin else False,
+            max_items=max_items,
+            max_file_size=VAULT_MAX_FILE_SIZE
+        )
     elif tab_name == 'games':
         user_games = _get_user_games_data(m, current_user.id)
         return render_template('personal_space_tab_games.html', user_games=user_games)
@@ -449,6 +458,8 @@ def personal_space():
 
     # Active tab requested (defaults to 'notes', but infers if tab-specific page param is present)
     active_tab = request.args.get('tab')
+    if active_tab == 'forms':
+        active_tab = 'notes'
     if not active_tab:
         if 'locked_page' in request.args:
             active_tab = 'locked'
@@ -496,10 +507,6 @@ def personal_space():
     except Exception:
         activity_count = 0
     try:
-        total_forms = int(m.forms_conf.count_documents({'owner_id': ObjectId(current_user.id)}))
-    except Exception:
-        total_forms = 0
-    try:
         total_games = int(m.game_sessions_conf.count_documents({'host_id': ObjectId(current_user.id)}))
     except Exception:
         total_games = 0
@@ -520,10 +527,17 @@ def personal_space():
     if active_tab == 'saved':
         saved_posts, _, total_saved_pages = _get_saved_posts_data(m, user, saved_page, per_page)
 
-    user_forms = []
-    if active_tab == 'forms':
-        user_forms = _get_user_forms_data(m, current_user.id)
-        total_forms = len(user_forms)
+    has_vault_pin = bool(user.get('vault_pin_hash')) if user else False
+    vault_unlocked = False
+    vault_max_items = 20
+    vault_max_file_size = 100 * 1024 * 1024
+    if active_tab == 'vault':
+        from blueprints.vault import _vault_unlocked
+        from config import TIER_LIMITS, VAULT_MAX_FILE_SIZE
+        vault_unlocked = _vault_unlocked() if has_vault_pin else False
+        tier = getattr(current_user, 'account_tier', 'free')
+        vault_max_items = TIER_LIMITS.get(tier, TIER_LIMITS['free']).get('max_vault_items', 20)
+        vault_max_file_size = VAULT_MAX_FILE_SIZE
 
     user_games = []
     if active_tab == 'games':
@@ -752,8 +766,10 @@ def personal_space():
         'reviewed_proposals': reviewed_proposals,
         'auto_approved_activity': auto_approved_activity,
         'pending_proposals_map': pending_proposals_map,
-        'user_forms': user_forms,
-        'total_forms': total_forms,
+        'has_vault_pin': has_vault_pin,
+        'vault_unlocked': vault_unlocked,
+        'max_items': vault_max_items,
+        'max_file_size': vault_max_file_size,
         'user_games': user_games,
         'total_games': total_games
     }

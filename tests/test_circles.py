@@ -47,14 +47,21 @@ def other_user_id():
 
 
 def test_circles_page_render(auth_client, mock_user):
+    resp = auth_client.get('/circles')
+    assert resp.status_code == 302
+    assert '/messages?tab=circles' in resp.headers.get('Location', '')
+
+
+def test_circles_api_list(auth_client, mock_user):
     import main as m
     mock_cursor = MagicMock()
     mock_cursor.sort.return_value = []
     m.circles_conf.find.return_value = mock_cursor
 
-    resp = auth_client.get('/circles')
+    resp = auth_client.get('/api/circles/list')
     assert resp.status_code == 200
-    assert b'Trusted Circles' in resp.data
+    data = resp.get_json()
+    assert 'circles' in data and 'open_circles' in data and 'circle_types' in data
 
 
 def test_create_circle(auth_client, mock_user):

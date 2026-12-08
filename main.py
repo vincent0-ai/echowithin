@@ -278,7 +278,7 @@ app.register_blueprint(circles_bp)
 @app.route('/communities')
 @app.route('/communities/<path:subpath>')
 def redirect_communities_to_circles(subpath=None):
-    return redirect(url_for('circles.circles_page'), code=301)
+    return redirect(url_for('chat.messages_page', tab='circles'), code=301)
 
 app.register_blueprint(admin_bp)
 app.register_blueprint(whisper_bp)
@@ -422,7 +422,6 @@ csrf.exempt(app.view_functions['payments.paystack_webhook'])
 csrf.exempt(app.view_functions['notes.api_mark_activity_read'])
 csrf.exempt(app.view_functions['chat.api_process_scheduled_messages'])
 csrf.exempt(app.view_functions['pages.unsubscribe'])
-csrf.exempt(app.view_functions['forms.submit_form'])
 csrf.exempt(app.view_functions['game.api_leaderboard_submit'])
 
 

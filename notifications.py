@@ -450,7 +450,7 @@ def _build_weekly_personal_summary(user_id, week_ago, base_url):
             items.append({
                 'label': 'Circles',
                 'detail': f"{new_messages} new message{'s' if new_messages != 1 else ''}",
-                'url': _digest_link('circles.circles_page', '/circles', base_url),
+                'url': _digest_link('chat.messages_page', '/messages', base_url) + '?tab=circles',
                 'cta': 'Open'
             })
 
@@ -639,8 +639,6 @@ def send_push_notification_to_user(user_id_str, title, body, url=None, tag=None,
                     cat = 'whispers'
                 elif 'calendar' in tag_str or 'event' in tag_str:
                     cat = 'calendar'
-                elif 'form' in tag_str:
-                    cat = 'forms'
                 elif 'game' in tag_str:
                     cat = 'games'
                 elif 'community' in tag_str or 'post' in tag_str or 'comment' in tag_str:

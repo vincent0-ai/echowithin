@@ -216,7 +216,7 @@ def profile_settings(username):
     # Decrypt bio if encrypted for settings form pre-fill
     if user.get('bio_encrypted') and user.get('bio'):
         user['bio'] = m.decrypt_note(user['bio'], user_id=str(user['_id']))
-    return render_template('profile_settings.html', user=user, active_page='profile', title=f"Settings - {user.get('username')}")
+    return render_template('profile_settings.html', user=user, active_page='settings', title=f"Settings - {user.get('username')}")
 
 
 @bp.route('/profile/<username>/export_data', methods=['POST'])

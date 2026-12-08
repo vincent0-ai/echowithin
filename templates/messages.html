@@ -19,6 +19,19 @@
                 </button>
             </div>
 
+            <div class="messages-sidebar-tabs" role="tablist" aria-label="Message sections" style="display: flex; border-bottom: 1px solid #f5ebe7; background: #fff;">
+                <button type="button" class="msg-sidebar-tab active" id="msg-tab-direct" data-sidebar-tab="direct" role="tab" aria-selected="true"
+                    style="flex: 1; padding: 0.65rem 0.5rem; border: none; border-bottom: 2px solid var(--primary-color, #3e2217); background: none; font-weight: 600; font-size: 0.85rem; color: var(--primary-color, #3e2217); cursor: pointer;">
+                    Direct
+                </button>
+                <button type="button" class="msg-sidebar-tab" id="msg-tab-circles" data-sidebar-tab="circles" role="tab" aria-selected="false"
+                    style="flex: 1; padding: 0.65rem 0.5rem; border: none; border-bottom: 2px solid transparent; background: none; font-weight: 500; font-size: 0.85rem; color: #6f6f6f; cursor: pointer;">
+                    Trusted Circles
+                </button>
+            </div>
+
+            <div id="dm-sidebar-panel" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+
             <div class="contact-search" style="padding: 0.85rem 1rem; border-bottom: 1px solid #f5ebe7; position: relative;">
                 <div style="position: relative; display: flex; align-items: center;">
                     <i class="fas fa-search"
@@ -104,6 +117,58 @@
                     <p style="font-size: 0.9rem;">No messages yet</p>
                 </div>
                 {% endfor %}
+            </div>
+            </div>
+
+            <div id="circles-sidebar-panel" style="display: none; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; padding: 0.85rem 1rem;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+                    <span style="font-size: 0.85rem; font-weight: 600; color: #3e2217;">Your Circles</span>
+                    <button type="button" id="btn-toggle-create-circle"
+                        style="background: var(--primary-color, #3e2217); color: #fff; border: none; border-radius: 8px; padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
+                        New Circle
+                    </button>
+                </div>
+
+                <form id="quick-create-circle-form" method="post" action="{{ url_for('circles.create_circle') }}"
+                    style="display: none; background: #fff; border: 1px solid var(--border-color, #e8dcd5); border-radius: 10px; padding: 0.85rem; margin-bottom: 0.9rem;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div style="margin-bottom: 0.6rem;">
+                        <label for="quick-circle-name" style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.25rem;">Circle name</label>
+                        <input id="quick-circle-name" type="text" name="name" maxlength="80" required placeholder="Family, Book club..."
+                            style="width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--border-color, #e8dcd5); border-radius: 6px; font-size: 0.85rem;">
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.6rem;">
+                        <div>
+                            <label for="quick-circle-type" style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.25rem;">Type</label>
+                            <select id="quick-circle-type" name="circle_type"
+                                style="width: 100%; padding: 0.42rem 0.5rem; border: 1px solid var(--border-color, #e8dcd5); border-radius: 6px; font-size: 0.82rem;">
+                                <option value="custom">Custom</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="quick-circle-visibility" style="display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.25rem;">Access</label>
+                            <select id="quick-circle-visibility" name="visibility"
+                                style="width: 100%; padding: 0.42rem 0.5rem; border: 1px solid var(--border-color, #e8dcd5); border-radius: 6px; font-size: 0.82rem;">
+                                <option value="invite_only">Invite only</option>
+                                <option value="open">Open</option>
+                            </select>
+                        </div>
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; margin-bottom: 0.65rem; cursor: pointer;">
+                        <input type="checkbox" name="approval_required" value="1">
+                        Require approval for open joins
+                    </label>
+                    <div style="display: flex; gap: 0.5rem; justify-content: flex-end;">
+                        <button type="button" id="btn-cancel-create-circle"
+                            style="background: transparent; border: 1px solid var(--border-color, #e8dcd5); border-radius: 6px; padding: 0.35rem 0.7rem; font-size: 0.8rem; cursor: pointer;">Cancel</button>
+                        <button type="submit"
+                            style="background: var(--primary-color, #3e2217); color: #fff; border: none; border-radius: 6px; padding: 0.35rem 0.8rem; font-size: 0.8rem; font-weight: 600; cursor: pointer;">Create Circle</button>
+                    </div>
+                </form>
+
+                <div id="circles-sidebar-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    <div style="text-align: center; padding: 1.5rem 0.5rem; color: #6f6f6f; font-size: 0.85rem;">Loading circles...</div>
+                </div>
             </div>
         </div>
 
@@ -7741,6 +7806,134 @@
             if (e.target === this) this.classList.remove('active');
         });
     });
+})();
+
+(function() {
+    var directTab = document.getElementById('msg-tab-direct');
+    var circlesTab = document.getElementById('msg-tab-circles');
+    var dmPanel = document.getElementById('dm-sidebar-panel');
+    var circlesPanel = document.getElementById('circles-sidebar-panel');
+    var circlesListEl = document.getElementById('circles-sidebar-list');
+    var toggleCreateBtn = document.getElementById('btn-toggle-create-circle');
+    var cancelCreateBtn = document.getElementById('btn-cancel-create-circle');
+    var createForm = document.getElementById('quick-create-circle-form');
+    var typeSelect = document.getElementById('quick-circle-type');
+    if (!directTab || !circlesTab || !dmPanel || !circlesPanel) return;
+
+    var circlesLoaded = false;
+    var circlesLoading = false;
+
+    function esc(str) {
+        var d = document.createElement('div');
+        d.textContent = str == null ? '' : String(str);
+        return d.innerHTML;
+    }
+
+    function renderCircles(data) {
+        if (typeSelect && Array.isArray(data.circle_types) && data.circle_types.length) {
+            typeSelect.innerHTML = data.circle_types.map(function(pair) {
+                return '<option value="' + esc(pair[0]) + '">' + esc(pair[1]) + '</option>';
+            }).join('');
+        }
+        var html = '';
+        var mine = data.circles || [];
+        if (mine.length) {
+            mine.forEach(function(c) {
+                html += '<a href="/circle/' + encodeURIComponent(c.id) + '" style="display:block;padding:0.7rem 0.8rem;background:#fff;border:1px solid var(--border-color,#e8dcd5);border-radius:10px;text-decoration:none;color:inherit;">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">' +
+                        '<strong style="font-size:0.9rem;color:#3e2217;">' + esc(c.name) + '</strong>' +
+                        '<span style="font-size:0.72rem;color:#6f6f6f;">' + esc(c.member_count) + '</span>' +
+                    '</div>' +
+                    '<div style="font-size:0.76rem;color:#6f6f6f;margin-top:0.2rem;">' + esc(c.type_label) + ' &middot; ' + esc(c.role) + '</div>' +
+                '</a>';
+            });
+        } else {
+            html += '<div style="padding:1rem 0.5rem;text-align:center;color:#6f6f6f;font-size:0.85rem;">No circles yet. Create one to start a group space.</div>';
+        }
+
+        var open = data.open_circles || [];
+        if (open.length) {
+            var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            var csrf = csrfMeta ? csrfMeta.getAttribute('content') : '';
+            html += '<div style="margin-top:0.85rem;padding-top:0.75rem;border-top:1px solid var(--border-color,#e8dcd5);font-size:0.78rem;font-weight:600;color:#6f6f6f;">Open Circles</div>';
+            open.forEach(function(oc) {
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.65rem 0.75rem;background:#fff;border:1px solid var(--border-color,#e8dcd5);border-radius:10px;">' +
+                    '<div style="min-width:0;">' +
+                        '<div style="font-size:0.86rem;font-weight:600;color:#3e2217;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(oc.name) + '</div>' +
+                        '<div style="font-size:0.74rem;color:#6f6f6f;">' + esc(oc.type_label) + ' &middot; ' + esc(oc.member_count) + ' members</div>' +
+                    '</div>' +
+                    '<form method="post" action="/circle/' + encodeURIComponent(oc.id) + '/join" style="margin:0;">' +
+                        '<input type="hidden" name="csrf_token" value="' + esc(csrf) + '">' +
+                        '<button type="submit" style="background:transparent;border:1px solid var(--primary-color,#3e2217);color:var(--primary-color,#3e2217);border-radius:6px;padding:0.28rem 0.65rem;font-size:0.76rem;font-weight:600;cursor:pointer;">' + (oc.approval_required ? 'Request' : 'Join') + '</button>' +
+                    '</form>' +
+                '</div>';
+            });
+        }
+        circlesListEl.innerHTML = html;
+    }
+
+    function loadCirclesOnce() {
+        if (circlesLoaded || circlesLoading) return;
+        circlesLoading = true;
+        fetch('/api/circles/list', { credentials: 'same-origin' })
+            .then(function(r) {
+                if (!r.ok) throw new Error('Failed to load circles');
+                return r.json();
+            })
+            .then(function(data) {
+                circlesLoaded = true;
+                renderCircles(data);
+            })
+            .catch(function() {
+                circlesListEl.innerHTML = '<div style="padding:1rem;text-align:center;color:#c62828;font-size:0.85rem;">Could not load circles. <button type="button" id="retry-circles-btn" style="background:none;border:none;color:var(--primary-color,#3e2217);text-decoration:underline;cursor:pointer;">Retry</button></div>';
+                var retryBtn = document.getElementById('retry-circles-btn');
+                if (retryBtn) retryBtn.addEventListener('click', function() { circlesLoading = false; loadCirclesOnce(); });
+            })
+            .finally(function() {
+                circlesLoading = false;
+            });
+    }
+
+    function setTab(tab) {
+        var isCircles = tab === 'circles';
+        dmPanel.style.display = isCircles ? 'none' : 'flex';
+        circlesPanel.style.display = isCircles ? 'flex' : 'none';
+        directTab.classList.toggle('active', !isCircles);
+        circlesTab.classList.toggle('active', isCircles);
+        directTab.setAttribute('aria-selected', isCircles ? 'false' : 'true');
+        circlesTab.setAttribute('aria-selected', isCircles ? 'true' : 'false');
+        directTab.style.borderBottomColor = isCircles ? 'transparent' : 'var(--primary-color, #3e2217)';
+        directTab.style.color = isCircles ? '#6f6f6f' : 'var(--primary-color, #3e2217)';
+        directTab.style.fontWeight = isCircles ? '500' : '600';
+        circlesTab.style.borderBottomColor = isCircles ? 'var(--primary-color, #3e2217)' : 'transparent';
+        circlesTab.style.color = isCircles ? 'var(--primary-color, #3e2217)' : '#6f6f6f';
+        circlesTab.style.fontWeight = isCircles ? '600' : '500';
+        if (isCircles) loadCirclesOnce();
+    }
+
+    directTab.addEventListener('click', function() { setTab('direct'); });
+    circlesTab.addEventListener('click', function() { setTab('circles'); });
+
+    if (toggleCreateBtn && createForm) {
+        toggleCreateBtn.addEventListener('click', function() {
+            var visible = createForm.style.display === 'block';
+            createForm.style.display = visible ? 'none' : 'block';
+            if (!visible) {
+                var nameInput = document.getElementById('quick-circle-name');
+                if (nameInput) nameInput.focus();
+            }
+        });
+    }
+    if (cancelCreateBtn && createForm) {
+        cancelCreateBtn.addEventListener('click', function() {
+            createForm.style.display = 'none';
+        });
+    }
+
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'circles') {
+        setTab('circles');
+    }
 })();
 </script>
 {% endblock %}

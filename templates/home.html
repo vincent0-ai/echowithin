@@ -79,7 +79,7 @@
         <article class="home-focus-card">
             <p class="home-card-label">Start here</p>
             <h2>Make your first private space.</h2>
-            <p>Write a note, invite someone to a Bond, or explore a community at your own pace.</p>
+            <p>Write a note, invite someone to a Bond, or join a Circle at your own pace.</p>
             <a class="home-card-link" href="{{ url_for('notes.personal_space') }}">Write a note</a>
         </article>
         {% else %}
@@ -129,7 +129,7 @@
             <p class="home-card-label">Circles</p>
             <h2>Trusted Circles</h2>
             <p>{{ user_circle_count }} circle{{ '' if user_circle_count == 1 else 's' }} joined, and conversations waiting to be discovered.</p>
-            <a class="home-card-link" href="{{ url_for('circles.circles_page') }}">Explore Circles</a>
+            <a class="home-card-link" href="{{ url_for('chat.messages_page', tab='circles') }}">Explore Circles</a>
         </article>
     </section>
 </main>
@@ -141,10 +141,10 @@
         <h2 id="home-onboarding-title">What brings you to EchoWithin?</h2>
         <p>Choose a starting point. You can change it from Home later.</p>
         <div class="home-choice-grid">
-            <button class="home-choice" type="button" data-use-case="general"><strong>A little of everything</strong><span>Notes, Bonds, conversations, and community.</span></button>
+            <button class="home-choice" type="button" data-use-case="general"><strong>A little of everything</strong><span>Notes, Bonds, messages, and Circles.</span></button>
             <button class="home-choice" type="button" data-use-case="reflection"><strong>Private reflection</strong><span>Writing, personal space, and protected files.</span></button>
             <button class="home-choice" type="button" data-use-case="relationship"><strong>Relationship growth</strong><span>Questions, habits, goals, and shared memories.</span></button>
-            <button class="home-choice" type="button" data-use-case="discussion"><strong>Discussions and communities</strong><span>Find thoughtful conversations and people with shared interests.</span></button>
+            <button class="home-choice" type="button" data-use-case="discussion"><strong>Discussions and Circles</strong><span>Find thoughtful conversations and people with shared interests.</span></button>
             <button class="home-choice" type="button" data-use-case="creative"><strong>Shared memories and creativity</strong><span>Photos, surprise notes, stories, and collaborative ideas.</span></button>
             <button class="home-choice" type="button" data-use-case="play"><strong>Play and connection</strong><span>Games, Bonds, and easy ways to spend time together.</span></button>
         </div>

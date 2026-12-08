@@ -59,10 +59,6 @@
             Notes
             <span class="badge">{{ total_notes_count }}</span>
         </button>
-        <button data-tab="circles" role="tab" aria-selected="false"
-            onclick="window.location.href='{{ url_for('circles.circles_page') }}'">
-            Trusted Circles
-        </button>
         <button class="{{ 'active' if active_tab == 'activity' else '' }}" data-tab="activity" role="tab" aria-selected="{{ 'true' if active_tab == 'activity' else 'false' }}" id="activity-tab-btn" style="position: relative;">
             Activity
             {% if (activity_count if activity_count is defined else activity_notifications|length) > 0 %}
@@ -75,9 +71,8 @@
             Locked
             <span class="badge">{{ locked_notes_count }}</span>
         </button>
-        <button class="{{ 'active' if active_tab == 'forms' else '' }}" data-tab="forms" role="tab" aria-selected="{{ 'true' if active_tab == 'forms' else 'false' }}" id="forms-tab-btn">
-            Forms
-            <span class="badge">{{ total_forms }}</span>
+        <button class="{{ 'active' if active_tab == 'vault' else '' }}" data-tab="vault" role="tab" aria-selected="{{ 'true' if active_tab == 'vault' else 'false' }}" id="vault-tab-btn">
+            Vault
         </button>
         <button class="{{ 'active' if active_tab == 'games' else '' }}" data-tab="games" role="tab" aria-selected="{{ 'true' if active_tab == 'games' else 'false' }}" id="games-tab-btn">
             Games
@@ -556,13 +551,13 @@
         {% endif %}
     </div>
 
-    <div id="tab-forms" class="tab-panel {{ 'active' if active_tab == 'forms' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'forms' else 'false' }}">
-        {% if active_tab == 'forms' %}
-            {% include "personal_space_tab_forms.html" %}
+    <div id="tab-vault" class="tab-panel {{ 'active' if active_tab == 'vault' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'vault' else 'false' }}">
+        {% if active_tab == 'vault' %}
+            {% include "personal_space_tab_vault.html" %}
         {% else %}
             <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
                 <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
-                <div>Loading forms...</div>
+                <div>Loading vault...</div>
             </div>
         {% endif %}
     </div>
@@ -3769,7 +3764,7 @@
                         history.pushState(null, '', href);
                         attachTabPagination(tabId, panel);
 
-                        if (tabId === 'locked') {
+                        if (tabId === 'locked' || tabId === 'vault') {
                             panel.querySelectorAll('script').forEach(oldScript => {
                                 const newScript = document.createElement('script');
                                 Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));
@@ -3801,7 +3796,7 @@
                 panel.setAttribute('data-loaded', 'true');
                 attachTabPagination(tabId, panel);
 
-                if (tabId === 'locked') {
+                if (tabId === 'locked' || tabId === 'vault') {
                     panel.querySelectorAll('script').forEach(oldScript => {
                         const newScript = document.createElement('script');
                         Array.from(oldScript.attributes).forEach(attr => newScript.setAttribute(attr.name, attr.value));

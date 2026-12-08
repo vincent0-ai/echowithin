@@ -166,12 +166,27 @@ def _notify_circle_members(circle, actor_id_str, title, url, tag):
 @bp.route('/circles')
 @login_required
 def circles_page():
+    return redirect(url_for('chat.messages_page', tab='circles'))
+
+
+@bp.route('/api/circles/list')
+@login_required
+def api_circles_list():
     import main as m
     user_id = ObjectId(current_user.id)
-    circles = list(m.circles_conf.find({'members': user_id}).sort('updated_at', -1))
-    for circle in circles:
-        circle['member_count'] = len(circle.get('members', []))
-        circle['type_label'] = CIRCLE_TYPES.get(circle.get('circle_type', 'custom'), CIRCLE_TYPES['custom'])[0]
+    circles_docs = list(m.circles_conf.find({'members': user_id}).sort('updated_at', -1))
+    circles = []
+    for circle in circles_docs:
+        roles = circle.get('roles') or {}
+        circles.append({
+            'id': str(circle['_id']),
+            'name': circle.get('name', 'Circle'),
+            'circle_type': circle.get('circle_type', 'custom'),
+            'type_label': CIRCLE_TYPES.get(circle.get('circle_type', 'custom'), CIRCLE_TYPES['custom'])[0],
+            'member_count': len(circle.get('members', [])),
+            'visibility': circle.get('visibility', 'invite_only'),
+            'role': roles.get(str(current_user.id), 'member'),
+        })
 
     open_cursor = m.circles_conf.find({
         'visibility': 'open',
@@ -179,19 +194,22 @@ def circles_page():
     }).sort('updated_at', -1)
     if hasattr(open_cursor, 'limit'):
         open_cursor = open_cursor.limit(20)
-    open_circles = list(open_cursor)
-    for oc in open_circles:
-        oc['member_count'] = len(oc.get('members', []))
-        oc['type_label'] = CIRCLE_TYPES.get(oc.get('circle_type', 'custom'), CIRCLE_TYPES['custom'])[0]
+    open_circles = []
+    for oc in open_cursor:
+        open_circles.append({
+            'id': str(oc['_id']),
+            'name': oc.get('name', 'Circle'),
+            'circle_type': oc.get('circle_type', 'custom'),
+            'type_label': CIRCLE_TYPES.get(oc.get('circle_type', 'custom'), CIRCLE_TYPES['custom'])[0],
+            'member_count': len(oc.get('members', [])),
+            'approval_required': bool(oc.get('approval_required')),
+        })
 
-    return render_template(
-        'circles.html',
-        circles=circles,
-        open_circles=open_circles,
-        circle_types=CIRCLE_TYPES,
-        active_page='circles',
-        title='Trusted Circles | EchoWithin'
-    )
+    return jsonify({
+        'circles': circles,
+        'open_circles': open_circles,
+        'circle_types': [[k, v[0]] for k, v in CIRCLE_TYPES.items()],
+    })
 
 
 @bp.route('/circles/create', methods=['POST'])
@@ -206,7 +224,7 @@ def create_circle():
         visibility = 'invite_only'
     if not name or len(name) > 80 or circle_type not in CIRCLE_TYPES:
         flash('Enter a circle name and choose a type.', 'danger')
-        return redirect(url_for('circles.circles_page'))
+        return redirect(url_for('chat.messages_page', tab='circles'))
     now = _now()
     result = m.circles_conf.insert_one({
         'name': name,
@@ -231,10 +249,10 @@ def join_open_circle(circle_id):
     circle = m.circles_conf.find_one({'_id': _oid(circle_id)})
     if not circle:
         flash('Circle not found.', 'danger')
-        return redirect(url_for('circles.circles_page'))
+        return redirect(url_for('chat.messages_page', tab='circles'))
     if circle.get('visibility') != 'open':
         flash('This circle is invite-only.', 'warning')
-        return redirect(url_for('circles.circles_page'))
+        return redirect(url_for('chat.messages_page', tab='circles'))
     user_id = ObjectId(current_user.id)
     if user_id not in circle.get('members', []):
         m.circles_conf.update_one(
@@ -1252,4 +1270,4 @@ def leave_circle(circle_id):
             {'$pull': {'members': ObjectId(current_user.id), 'muted_by': ObjectId(current_user.id)},
              '$unset': {'roles.' + str(current_user.id): ''}, '$set': {'updated_at': _now()}}
         )
-    return redirect(url_for('circles.circles_page'))
+    return redirect(url_for('chat.messages_page', tab='circles'))

@@ -244,14 +244,6 @@
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-forms" onchange="updateNotificationPref('forms', this.checked)" style="margin-top: 0.2rem;">
-              <div>
-                <span style="font-weight: 500; font-size: 0.9rem;">Form Responses</span>
-                <p style="font-size: 0.8rem; color: #666; margin: 0;">Alerts when someone submits a response to your forms</p>
-              </div>
-            </label>
-
-            <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
               <input type="checkbox" id="pref-games" onchange="updateNotificationPref('games', this.checked)" style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Multiplayer Game Invites</span>
@@ -1782,7 +1774,7 @@
       if (res.ok) {
         const data = await res.json();
         const prefs = data.preferences || {};
-        const categories = ['dms', 'whispers', 'bonds', 'calendar', 'anniversaries', 'forms', 'games', 'community'];
+        const categories = ['dms', 'whispers', 'bonds', 'calendar', 'anniversaries', 'games', 'community'];
         categories.forEach(cat => {
           const el = document.getElementById('pref-' + cat);
           if (el) el.checked = prefs[cat] !== false;

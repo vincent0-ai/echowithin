@@ -314,7 +314,7 @@ def offline():
 def about():
     page_title = "About EchoWithin - Secure Personal Notes & Community"
     page_description = "Learn how EchoWithin empowers you with secure personal notes, collaborative features, and surprise themed notes with photos and music to share with loved ones."
-    return render_template("about.html", title=page_title, description=page_description)
+    return render_template("about.html", title=page_title, description=page_description, active_page='about')
 
 
 @bp.route('/terms')

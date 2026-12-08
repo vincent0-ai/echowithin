@@ -40,6 +40,7 @@ class User(UserMixin):
         # Theme preference (cached on the user object to avoid a DB query per request)
         self.theme_preference = user_data.get('theme_preference', 'light')
         self.onboarding_use_case = user_data.get('onboarding_use_case')
+        self.profile_image_url = user_data.get('profile_image_url')
 
     @property
     def is_guest_expired(self):

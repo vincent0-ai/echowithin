@@ -127,6 +127,15 @@
                     {% endif %}
                 </div>
                 <div style="display:flex;gap:0.4rem;align-items:center;">
+                    {% if valentine_audio %}
+                    <audio id="custom-theme-audio" loop preload="auto">
+                        <source src="{{ valentine_audio }}">
+                    </audio>
+                    <button type="button" id="ct-music-btn"
+                        style="padding:0.35rem 0.7rem;border-radius:6px;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;font-size:0.78rem;font-weight:600;cursor:pointer;">
+                        <i class="fas fa-play" aria-hidden="true"></i> Play Music
+                    </button>
+                    {% endif %}
                     <button type="button" id="ct-fullscreen-btn"
                         style="padding:0.35rem 0.7rem;border-radius:6px;border:1px solid #d7c7b8;background:#fff;color:#3e2217;font-size:0.78rem;font-weight:600;cursor:pointer;">
                         <i class="fas fa-expand" aria-hidden="true"></i> Fullscreen
@@ -147,6 +156,19 @@
             </div>
         </div>
         <div id="custom-theme-note-panel" style="{% if custom_theme_mode == 'immersive' %}display:none;{% endif %}">
+            {% if valentine_photo %}
+            <div class="valentine-photo-container" style="margin-bottom:0.85rem;">
+                <img src="{{ valentine_photo }}" alt="Attached Photo">
+            </div>
+            {% endif %}
+            {% if valentine_document %}
+            <div style="text-align: center; margin-bottom: 0.85rem;">
+                <a href="{{ valentine_document }}" target="_blank" rel="noopener noreferrer"
+                    class="btn comment-btn" style="text-decoration: none;">
+                    <i class="fas fa-file-alt"></i> {{ valentine_document_filename or 'View Document' }}
+                </a>
+            </div>
+            {% endif %}
         {% endif %}
         {% if surprise_theme != 'none' and not has_custom_theme %}
         <div id="valentine-reveal" class="valentine-envelope">
@@ -4356,6 +4378,21 @@
 
         if (tabSite) tabSite.addEventListener('click', () => setTab('site'));
         if (tabNote) tabNote.addEventListener('click', () => setTab('note'));
+
+        const ctAudio = document.getElementById('custom-theme-audio');
+        const ctMusicBtn = document.getElementById('ct-music-btn');
+        if (ctAudio && ctMusicBtn) {
+            ctMusicBtn.addEventListener('click', () => {
+                if (ctAudio.paused) {
+                    ctAudio.play().then(() => {
+                        ctMusicBtn.innerHTML = '<i class="fas fa-pause" aria-hidden="true"></i> Pause Music';
+                    }).catch(() => {});
+                } else {
+                    ctAudio.pause();
+                    ctMusicBtn.innerHTML = '<i class="fas fa-play" aria-hidden="true"></i> Play Music';
+                }
+            });
+        }
 
         if (fsBtn && viewport && frame) {
             let isFs = false;

@@ -245,3 +245,81 @@ def test_theme_view_access_controls(client, monkeypatch):
         'unlock_date': datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=2),
     }
     assert client.get(f'/share/note/{share_id}/theme_view').status_code == 403
+
+
+def test_auto_note_injection_and_media_in_custom_theme(client, monkeypatch):
+    """Auto-note injects note text only when code omits ECHOWITHIN_NOTE/NOTE_CONTENT, and media is wired."""
+    import main as m
+
+    # 1. Code without note binding + auto_note=True -> injects #echowithin-auto-note
+    doc_auto = build_sandboxed_theme_document(
+        '<!DOCTYPE html><html><head></head><body><h1>Party</h1></body></html>',
+        {'content': 'See you at 7pm', 'reference': 'Invite', 'tags': []},
+        auto_note=True,
+    )
+    assert 'id="echowithin-auto-note"' in doc_auto
+    assert 'See you at 7pm' in doc_auto
+
+    # 2. Code WITH ECHOWITHIN_NOTE + auto_note=True -> does NOT duplicate
+    doc_bound = build_sandboxed_theme_document(
+        '<script>console.log(window.ECHOWITHIN_NOTE.content)</script>',
+        {'content': 'See you at 7pm', 'reference': '', 'tags': []},
+        auto_note=True,
+    )
+    assert 'id="echowithin-auto-note"' not in doc_bound
+
+    # 3. Shared note + theme_view with attached photo & audio
+    owner_id = ObjectId('507f1f77bcf86cd799439088')
+    note_id = ObjectId('507f1f77bcf86cd799439099')
+    share_id = 'custom_media_share'
+
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390ab'),
+        'share_id': share_id,
+        'note_id': note_id,
+        'owner_id': owner_id,
+        'permissions': 'view',
+        'surprise_theme': 'custom',
+        'custom_theme_mode': 'immersive',
+        'custom_theme_auto_note': True,
+        'custom_theme_html': m.encrypt_note('<h1>Birthday</h1>', user_id=str(owner_id)),
+        'valentine_photo': m.encrypt_note('/media/serve/photo1', user_id=str(owner_id)),
+        'valentine_audio': m.encrypt_note('/media/serve/audio1', user_id=str(owner_id)),
+    }
+    note_doc = {
+        '_id': note_id,
+        'user_id': owner_id,
+        'content_owner_id': owner_id,
+        'content': m.encrypt_note('Happy birthday!', user_id=str(owner_id)),
+        'encrypted': True,
+        'created_at': datetime.datetime.now(datetime.timezone.utc),
+    }
+
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = share_doc
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+
+    mock_posts = MagicMock()
+    mock_posts.find_one.return_value = note_doc
+    monkeypatch.setattr(m, 'personal_posts_conf', mock_posts)
+    monkeypatch.setattr(m, 'unlock_notifications_conf', MagicMock())
+    mock_attachments = MagicMock()
+    mock_attachments.find.return_value.sort.return_value = []
+    monkeypatch.setattr(m, 'note_attachments_conf', mock_attachments)
+    monkeypatch.setattr(m, '_decrypt_note_record', lambda note, share=None: 'Happy birthday!')
+
+    page_res = client.get(f'/share/note/{share_id}')
+    assert page_res.status_code == 200
+    page_body = page_res.get_data(as_text=True)
+    assert 'id="ct-music-btn"' in page_body
+    assert '/media/serve/photo1' in page_body
+
+    theme_res = client.get(f'/share/note/{share_id}/theme_view')
+    assert theme_res.status_code == 200
+    csp = theme_res.headers.get('Content-Security-Policy', '')
+    assert "img-src 'self'" in csp
+    assert "media-src 'self'" in csp
+    theme_body = theme_res.get_data(as_text=True)
+    assert 'id="echowithin-auto-note"' in theme_body
+    assert '/media/serve/photo1' in theme_body
+    assert '/media/serve/audio1' in theme_body

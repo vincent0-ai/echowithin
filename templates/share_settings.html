@@ -273,6 +273,15 @@
                 </div>
 
                 <div class="form-group">
+                    <label class="form-checkbox">
+                        <input type="checkbox" name="custom_theme_auto_note" value="true"
+                            {{ 'checked' if custom_theme_auto_note is not defined or custom_theme_auto_note }}>
+                        Auto-include note text if not embedded in code
+                    </label>
+                    <div class="help-text">Appends your note text inside the site unless your code uses <code>&#123;&#123;NOTE_CONTENT&#125;&#125;</code> or <code>window.ECHOWITHIN_NOTE</code>.</div>
+                </div>
+
+                <div class="form-group">
                     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
                         <label for="custom-theme-html" style="margin:0;">Theme Source Code (HTML / CSS / JS)</label>
                         <div id="custom-theme-templates" style="display:flex;gap:0.35rem;flex-wrap:wrap;">

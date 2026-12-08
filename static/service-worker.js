@@ -2,11 +2,11 @@
 // Provides offline support, faster loads via caching, and push notifications
 // Note: iOS has limited push notification support (requires iOS 16.4+ and user interaction)
 
-const CACHE_NAME = 'echowithin-v36';
-const STATIC_CACHE = 'echowithin-static-v36';
-const PAGES_CACHE = 'echowithin-pages-v36';
-const POSTS_CACHE = 'echowithin-posts-v36';
-const API_CACHE = 'echowithin-api-v36';
+const CACHE_NAME = 'echowithin-v37';
+const STATIC_CACHE = 'echowithin-static-v37';
+const PAGES_CACHE = 'echowithin-pages-v37';
+const POSTS_CACHE = 'echowithin-posts-v37';
+const API_CACHE = 'echowithin-api-v37';
 
 // Static assets to cache immediately on install
 const STATIC_ASSETS = [

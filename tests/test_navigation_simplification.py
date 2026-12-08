@@ -62,4 +62,4 @@ def test_service_worker_cache_bumped():
     sw_path = os.path.join(os.path.dirname(__file__), '..', 'static', 'service-worker.js')
     with open(sw_path, 'r', encoding='utf-8') as f:
         content = f.read()
-    assert "echowithin-v36" in content
+    assert "echowithin-v37" in content

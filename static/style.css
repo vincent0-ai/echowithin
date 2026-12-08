@@ -793,8 +793,8 @@ body {
     display: flex;
 }
 
-.nav-avatar-menu a {
-    color: var(--text-color);
+.navbar .nav-avatar-menu a {
+    color: var(--text-dark-color);
     text-decoration: none;
     padding: 0.65rem 1rem;
     font-size: 0.9rem;
@@ -802,8 +802,8 @@ body {
     display: block;
 }
 
-.nav-avatar-menu a:hover,
-.nav-avatar-menu a.active {
+.navbar .nav-avatar-menu a:hover,
+.navbar .nav-avatar-menu a.active {
     background-color: var(--bg-color);
     color: var(--primary-color);
     text-decoration: none;
@@ -2431,7 +2431,7 @@ body {
     }
 
     .mobile-more-menu a {
-        color: var(--text-color);
+        color: var(--text-dark-color);
         text-decoration: none;
         padding: 0.7rem 1rem;
         font-size: 0.9rem;

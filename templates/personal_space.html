@@ -7,7 +7,7 @@
 
 {% block content %}
 <div class="content-wrapper">
-<link rel="stylesheet" href="{{ url_for('static', filename='personal_space.css') }}?v=1.0.0">
+    <link rel="stylesheet" href="{{ url_for('static', filename='personal_space.css') }}?v=1.0.0">
 
     <!-- Header with stats -->
     <div class="personal-space-header">
@@ -36,64 +36,80 @@
     <div class="plan-callout">
         <div class="plan-callout-body">
             <i class="fas fa-crown" aria-hidden="true"></i>
-            <span><strong>Premium Trial</strong> — {{ trial_days_remaining }} day{{ 's' if trial_days_remaining != 1 }} remaining.</span>
+            <span><strong>Premium Trial</strong> — {{ trial_days_remaining }} day{{ 's' if trial_days_remaining != 1 }}
+                remaining.</span>
         </div>
-        <a class="plan-callout-action" href="{{ url_for('profile.profile_settings', username=current_user.username) }}#premium">Subscribe — KSH {{ PREMIUM_PRICE_KSH }}/mo</a>
+        <a class="plan-callout-action"
+            href="{{ url_for('profile.profile_settings', username=current_user.username) }}#premium">Subscribe — KSH {{
+            PREMIUM_PRICE_KSH }}/mo</a>
     </div>
     {% elif not user_is_premium %}
     <div class="plan-callout">
         <div class="plan-callout-body">
             <span>Unlock <strong>note locking, scheduled messages</strong> and more with Premium.</span>
         </div>
-        <a class="plan-callout-action" href="{{ url_for('profile.profile_settings', username=current_user.username) }}#premium">Upgrade — KSH {{ PREMIUM_PRICE_KSH }}/mo</a>
+        <a class="plan-callout-action"
+            href="{{ url_for('profile.profile_settings', username=current_user.username) }}#premium">Upgrade — KSH {{
+            PREMIUM_PRICE_KSH }}/mo</a>
     </div>
     {% endif %}
 
     <!-- Tab Navigation -->
     <div class="tab-nav" role="tablist">
-        <button class="{{ 'active' if active_tab == 'saved' else '' }}" data-tab="saved" role="tab" aria-selected="{{ 'true' if active_tab == 'saved' else 'false' }}">
+        <button class="{{ 'active' if active_tab == 'saved' else '' }}" data-tab="saved" role="tab"
+            aria-selected="{{ 'true' if active_tab == 'saved' else 'false' }}">
             Saved Posts
             <span class="badge">{{ total_saved }}</span>
         </button>
-        <button class="{{ 'active' if active_tab == 'notes' else '' }}" data-tab="notes" role="tab" aria-selected="{{ 'true' if active_tab == 'notes' else 'false' }}">
+        <button class="{{ 'active' if active_tab == 'notes' else '' }}" data-tab="notes" role="tab"
+            aria-selected="{{ 'true' if active_tab == 'notes' else 'false' }}">
             Notes
             <span class="badge">{{ total_notes_count }}</span>
         </button>
-        <button class="{{ 'active' if active_tab == 'activity' else '' }}" data-tab="activity" role="tab" aria-selected="{{ 'true' if active_tab == 'activity' else 'false' }}" id="activity-tab-btn" style="position: relative;">
+        <button class="{{ 'active' if active_tab == 'activity' else '' }}" data-tab="activity" role="tab"
+            aria-selected="{{ 'true' if active_tab == 'activity' else 'false' }}" id="activity-tab-btn"
+            style="position: relative;">
             Activity
             {% if (activity_count if activity_count is defined else activity_notifications|length) > 0 %}
-            <span class="badge activity-badge" style="background: var(--primary-color); color: white;">{{ activity_count if activity_count is defined else activity_notifications|length }}</span>
+            <span class="badge activity-badge" style="background: var(--primary-color); color: white;">{{ activity_count
+                if activity_count is defined else activity_notifications|length }}</span>
             {% else %}
             <span class="badge activity-badge">0</span>
             {% endif %}
         </button>
-        <button class="{{ 'active' if active_tab == 'locked' else '' }}" data-tab="locked" role="tab" aria-selected="{{ 'true' if active_tab == 'locked' else 'false' }}" id="locked-tab-btn">
+        <button class="{{ 'active' if active_tab == 'locked' else '' }}" data-tab="locked" role="tab"
+            aria-selected="{{ 'true' if active_tab == 'locked' else 'false' }}" id="locked-tab-btn">
             Locked
             <span class="badge">{{ locked_notes_count }}</span>
         </button>
-        <button class="{{ 'active' if active_tab == 'vault' else '' }}" data-tab="vault" role="tab" aria-selected="{{ 'true' if active_tab == 'vault' else 'false' }}" id="vault-tab-btn">
+        <button class="{{ 'active' if active_tab == 'vault' else '' }}" data-tab="vault" role="tab"
+            aria-selected="{{ 'true' if active_tab == 'vault' else 'false' }}" id="vault-tab-btn">
             Vault
         </button>
-        <button class="{{ 'active' if active_tab == 'games' else '' }}" data-tab="games" role="tab" aria-selected="{{ 'true' if active_tab == 'games' else 'false' }}" id="games-tab-btn">
+        <button class="{{ 'active' if active_tab == 'games' else '' }}" data-tab="games" role="tab"
+            aria-selected="{{ 'true' if active_tab == 'games' else 'false' }}" id="games-tab-btn">
             Games
             <span class="badge">{{ total_games }}</span>
         </button>
     </div>
 
     <!-- Saved Posts Tab -->
-    <div id="tab-saved" class="tab-panel {{ 'active' if active_tab == 'saved' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'saved' else 'false' }}">
+    <div id="tab-saved" class="tab-panel {{ 'active' if active_tab == 'saved' else '' }}" role="tabpanel"
+        data-loaded="{{ 'true' if active_tab == 'saved' else 'false' }}">
         {% if active_tab == 'saved' %}
-            {% include "personal_space_tab_saved.html" %}
+        {% include "personal_space_tab_saved.html" %}
         {% else %}
-            <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
-                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
-                <div>Loading saved posts...</div>
-            </div>
+        <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
+            <i class="fas fa-spinner fa-spin"
+                style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
+            <div>Loading saved posts...</div>
+        </div>
         {% endif %}
     </div>
 
     <!-- Notes Tab -->
-    <div id="tab-notes" class="tab-panel {{ 'active' if active_tab == 'notes' else '' }}" role="tabpanel" data-loaded="true">
+    <div id="tab-notes" class="tab-panel {{ 'active' if active_tab == 'notes' else '' }}" role="tabpanel"
+        data-loaded="true">
         <!-- Offline Status Banner -->
         <div id="offline-banner" class="offline-banner">
             <i class="fas fa-wifi-slash"></i>
@@ -119,12 +135,16 @@
         {% endif %}
 
         <!-- Feature Tips Card for new users (guest tour tips are rendered by tour.js) -->
-        <div class="feature-tips-card" id="feature-tips-card" {% if current_user.is_authenticated and current_user.is_guest %}style="display: none;"{% endif %}>
+        <div class="feature-tips-card" id="feature-tips-card" {% if current_user.is_authenticated and
+            current_user.is_guest %}style="display: none;" {% endif %}>
             <div class="feature-tips-header">
-                
+
                 <strong>Quick Tips</strong>
-                <a href="{{ url_for('notes.personal_space', tour=1) }}" id="replay-tour-link" style="margin-left: auto; font-size: 0.72rem; font-weight: 600; color: var(--primary-color); text-decoration: underline;">Replay tour</a>
-                <button class="feature-tips-dismiss" id="dismiss-feature-tips" aria-label="Dismiss" style="margin-left: 0.35rem;">&times;</button>
+                <a href="{{ url_for('notes.personal_space', tour=1) }}" id="replay-tour-link"
+                    style="margin-left: auto; font-size: 0.72rem; font-weight: 600; color: var(--primary-color); text-decoration: underline;">Replay
+                    tour</a>
+                <button class="feature-tips-dismiss" id="dismiss-feature-tips" aria-label="Dismiss"
+                    style="margin-left: 0.35rem;">&times;</button>
             </div>
             <div class="feature-tips-body">
                 <div class="feature-tip-row">
@@ -134,7 +154,8 @@
                 </div>
                 <div class="feature-tip-row">
                     <i class="fas fa-share-alt" style="color: #2e7d32;"></i>
-                    <span><strong>Share</strong> any note as a read-only or editable link — pick a theme to make it stand out</span>
+                    <span><strong>Share</strong> any note as a read-only or editable link — pick a theme to make it
+                        stand out</span>
                 </div>
                 <div class="feature-tip-row">
                     <i class="fas fa-lock" style="color: #e65100;"></i>
@@ -167,35 +188,48 @@
                         <input type="text" name="tags" id="note-tags" placeholder="e.g. Bible Study, Personal"
                             style="width: 100%; padding: 0.4rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem;">
                     </div>
-                    <div style="flex-basis: 100%; margin-top: 0.25rem; padding-top: 0.5rem; border-top: 1px solid #eee;">
-                        <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.78rem; font-weight: 600; color: #3e2217; cursor: pointer;">
-                            <input type="checkbox" name="custom_theme_enabled" value="true" id="create-custom-theme-toggle">
+                    <div
+                        style="flex-basis: 100%; margin-top: 0.25rem; padding-top: 0.5rem; border-top: 1px solid #eee;">
+                        <label
+                            style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.78rem; font-weight: 600; color: #3e2217; cursor: pointer;">
+                            <input type="checkbox" name="custom_theme_enabled" value="true"
+                                id="create-custom-theme-toggle">
                             Attach custom coded theme (HTML / CSS / JS)
                         </label>
                         <div id="create-custom-theme-panel" style="display: none; margin-top: 0.6rem;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem;">
+                            <div
+                                style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem;">
                                 <select name="custom_theme_mode" id="create-custom-theme-mode"
                                     style="padding:0.35rem 0.5rem;border:1px solid #ddd;border-radius:6px;font-size:0.78rem;background:#fff;">
-                                    <option value="immersive">Full Interactive Site (with Note tab)</option>
+                                    <option value="immersive">Full Interactive Site</option>
                                     <option value="card">Embedded Above Note</option>
                                 </select>
-                                <div id="create-custom-theme-templates" style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                                    <button type="button" data-template="birthday" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Birthday</button>
-                                    <button type="button" data-template="multipage" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Multi-Page</button>
-                                    <button type="button" data-template="blank" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Blank</button>
+                                <div id="create-custom-theme-templates"
+                                    style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                                    <button type="button" data-template="birthday"
+                                        style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Birthday</button>
+                                    <button type="button" data-template="multipage"
+                                        style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Multi-Page</button>
+                                    <button type="button" data-template="blank"
+                                        style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Blank</button>
                                 </div>
                             </div>
                             <textarea name="custom_theme_html" id="create-custom-theme-html" rows="8" maxlength="100000"
                                 placeholder="Paste HTML, CSS, and JS for your custom coded theme..."
                                 style="width:100%;padding:0.55rem;border:1px solid #ddd;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.76rem;line-height:1.45;box-sizing:border-box;resize:vertical;background:#fff;"></textarea>
-                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.3rem;">
-                                <span id="create-custom-theme-count" style="font-size:0.72rem;color:#6f6f6f;">0 / 100,000</span>
+                            <div
+                                style="display:flex;justify-content:space-between;align-items:center;margin-top:0.3rem;">
+                                <span id="create-custom-theme-count" style="font-size:0.72rem;color:#6f6f6f;">0 /
+                                    100,000</span>
                                 <button type="button" id="create-custom-theme-preview-btn"
-                                    style="font-size:0.74rem;padding:0.25rem 0.65rem;border:1px solid #3e2217;background:#fff;color:#3e2217;border-radius:6px;cursor:pointer;font-weight:600;">Preview Site</button>
+                                    style="font-size:0.74rem;padding:0.25rem 0.65rem;border:1px solid #3e2217;background:#fff;color:#3e2217;border-radius:6px;cursor:pointer;font-weight:600;">Preview
+                                    Site</button>
                             </div>
-                            <div id="create-custom-theme-preview-wrap" style="display:none;margin-top:0.5rem;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#1e1e26;">
-                                <iframe id="create-custom-theme-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer"
-                                    title="Custom theme preview" style="width:100%;height:300px;border:none;display:block;"></iframe>
+                            <div id="create-custom-theme-preview-wrap"
+                                style="display:none;margin-top:0.5rem;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#1e1e26;">
+                                <iframe id="create-custom-theme-preview-frame" sandbox="allow-scripts"
+                                    referrerpolicy="no-referrer" title="Custom theme preview"
+                                    style="width:100%;height:300px;border:none;display:block;"></iframe>
                             </div>
                         </div>
                     </div>
@@ -226,7 +260,8 @@
                 <i class="fas fa-search search-icon"></i>
                 <input type="text" id="note-search-input" placeholder="Search your notes..." autocomplete="off"
                     aria-label="Search notes">
-                <button type="button" class="search-clear" id="note-search-clear" title="Clear search" aria-label="Clear search">
+                <button type="button" class="search-clear" id="note-search-clear" title="Clear search"
+                    aria-label="Clear search">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
@@ -320,7 +355,8 @@
                         style="position: relative; display: inline-flex; align-items: center;">
                         <button type="button" class="active-link-toggle"
                             style="background: #e8f5e9; color: #2e7d32; border: 1px solid #c8e6c9; border-radius: 20px; padding: 0.2rem 0.6rem; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;"
-                            title="This note has active share links — click to view or manage them" aria-label="This note has active share links — click to view or manage them">
+                            title="This note has active share links — click to view or manage them"
+                            aria-label="This note has active share links — click to view or manage them">
                             {{ active_shares_map[note_id_str]|length }} Shared Link{{ 's' if
                             active_shares_map[note_id_str]|length > 1 }}
                         </button>
@@ -364,12 +400,13 @@
                     </div>
                     {% endif %}
                     <div class="note-actions">
-                        <button type="button" class="copy-btn" title="Copy note" aria-label="Copy note" data-copy-text="{{ note.content }}">
+                        <button type="button" class="copy-btn" title="Copy note" aria-label="Copy note"
+                            data-copy-text="{{ note.content }}">
                             <i class="far fa-copy"></i>{% if show_icon_labels %}<span class="action-label">Copy</span>{%
                             endif %}
                         </button>
-                        <button type="button" class="btn-icon export-note-btn" title="Export note" aria-label="Export note"
-                            data-id="{{ note._id }}">
+                        <button type="button" class="btn-icon export-note-btn" title="Export note"
+                            aria-label="Export note" data-id="{{ note._id }}">
                             <i class="fas fa-download"></i>{% if show_icon_labels %}<span
                                 class="action-label">Export</span>{% endif %}
                         </button>
@@ -377,7 +414,8 @@
                         {% if note.surprise_theme and note.surprise_theme != 'none' and not note.source_share_id %}
                         {# === SURPRISE NOTE: Copy, Gift view, Share, Lock, Delete === #}
                         <a href="{{ url_for('sharing.view_saved_note', note_id=note._id) }}" class="btn-icon"
-                            title="View surprise" aria-label="View surprise" target="_blank" style="color: #ff4d6d; text-decoration: none;">
+                            title="View surprise" aria-label="View surprise" target="_blank"
+                            style="color: #ff4d6d; text-decoration: none;">
                             <i class="fas fa-gift"></i>{% if show_icon_labels %}<span class="action-label">View</span>{%
                             endif %}
                         </a>
@@ -386,23 +424,25 @@
                             <i class="fas fa-share-alt"></i>{% if show_icon_labels %}<span
                                 class="action-label">Share</span>{% endif %}
                         </button>
-                        <button type="button" class="btn-icon lock-note-btn" title="Lock note" aria-label="Lock note" data-id="{{ note._id }}">
+                        <button type="button" class="btn-icon lock-note-btn" title="Lock note" aria-label="Lock note"
+                            data-id="{{ note._id }}">
                             <i class="fas fa-lock"></i>{% if show_icon_labels %}<span class="action-label">Lock</span>{%
                             endif %}
                         </button>
 
                         {% elif note.source_note_id and note.source_share_id %}
                         {# === SAVED COPY from shared note: Copy, Edit, External link, Sync, Delete === #}
-                        <button type="button" class="btn-icon edit-note-btn" title="Edit note" aria-label="Edit note" data-id="{{ note._id }}"
-                            data-raw="{{ note.content | e }}" data-reference="{{ note.reference or '' }}"
+                        <button type="button" class="btn-icon edit-note-btn" title="Edit note" aria-label="Edit note"
+                            data-id="{{ note._id }}" data-raw="{{ note.content | e }}"
+                            data-reference="{{ note.reference or '' }}"
                             data-tags='{{ (note.tags or []) | tojson | safe }}'
                             data-updated-at="{{ (note.updated_at or note.created_at).isoformat() if (note.updated_at or note.created_at) else '' }}">
                             <i class="fas fa-pen"></i>{% if show_icon_labels %}<span class="action-label">Edit</span>{%
                             endif %}
                         </button>
                         <a href="{{ url_for('sharing.view_shared_note', share_id=note.source_share_id) }}"
-                            class="btn-icon" title="View original shared note" aria-label="View original shared note" target="_blank"
-                            style="color: #7b1fa2; text-decoration: none;">
+                            class="btn-icon" title="View original shared note" aria-label="View original shared note"
+                            target="_blank" style="color: #7b1fa2; text-decoration: none;">
                             <i class="fas fa-external-link-alt"></i>{% if show_icon_labels %}<span
                                 class="action-label">Original</span>{% endif %}
                         </a>
@@ -423,15 +463,17 @@
                             <i class="fas fa-share-alt"></i>{% if show_icon_labels %}<span
                                 class="action-label">Share</span>{% endif %}
                         </button>
-                        <button type="button" class="btn-icon lock-note-btn" title="Lock note" aria-label="Lock note" data-id="{{ note._id }}">
+                        <button type="button" class="btn-icon lock-note-btn" title="Lock note" aria-label="Lock note"
+                            data-id="{{ note._id }}">
                             <i class="fas fa-lock"></i>{% if show_icon_labels %}<span class="action-label">Lock</span>{%
                             endif %}
                         </button>
 
                         {% else %}
                         {# === STANDARD NOTE: Copy, Edit, Share, Lock, History, Delete === #}
-                        <button type="button" class="btn-icon edit-note-btn" title="Edit note" aria-label="Edit note" data-id="{{ note._id }}"
-                            data-raw="{{ note.content | e }}" data-reference="{{ note.reference or '' }}"
+                        <button type="button" class="btn-icon edit-note-btn" title="Edit note" aria-label="Edit note"
+                            data-id="{{ note._id }}" data-raw="{{ note.content | e }}"
+                            data-reference="{{ note.reference or '' }}"
                             data-tags='{{ (note.tags or []) | tojson | safe }}'
                             data-updated-at="{{ (note.updated_at or note.created_at).isoformat() if (note.updated_at or note.created_at) else '' }}">
                             <i class="fas fa-pen"></i>{% if show_icon_labels %}<span class="action-label">Edit</span>{%
@@ -442,19 +484,21 @@
                             <i class="fas fa-share-alt"></i>{% if show_icon_labels %}<span
                                 class="action-label">Share</span>{% endif %}
                         </button>
-                        <button type="button" class="btn-icon lock-note-btn" title="Lock note" aria-label="Lock note" data-id="{{ note._id }}">
+                        <button type="button" class="btn-icon lock-note-btn" title="Lock note" aria-label="Lock note"
+                            data-id="{{ note._id }}">
                             <i class="fas fa-lock"></i>{% if show_icon_labels %}<span class="action-label">Lock</span>{%
                             endif %}
                         </button>
-                        <button type="button" class="btn-icon version-history-btn" title="Version history" aria-label="Version history"
-                            data-id="{{ note._id }}">
+                        <button type="button" class="btn-icon version-history-btn" title="Version history"
+                            aria-label="Version history" data-id="{{ note._id }}">
                             <i class="fas fa-clock-rotate-left"></i>{% if show_icon_labels %}<span
                                 class="action-label">History</span>{% endif %}
                         </button>
                         {% endif %}
 
                         {% if pending_proposals_map.get(note._id|string) %}
-                        <button type="button" class="proposal-view-btn" title="Review pending proposals" aria-label="Review pending proposals"
+                        <button type="button" class="proposal-view-btn" title="Review pending proposals"
+                            aria-label="Review pending proposals"
                             onclick="document.querySelector('[data-tab=activity]').click(); window.location.hash = 'activity';">
                             <i class="fas fa-code-branch"></i> Review
                         </button>
@@ -528,48 +572,56 @@
     </div>
 
     <!-- Activity Tab -->
-    <div id="tab-activity" class="tab-panel {{ 'active' if active_tab == 'activity' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'activity' else 'false' }}">
+    <div id="tab-activity" class="tab-panel {{ 'active' if active_tab == 'activity' else '' }}" role="tabpanel"
+        data-loaded="{{ 'true' if active_tab == 'activity' else 'false' }}">
         {% if active_tab == 'activity' %}
-            {% include "personal_space_tab_activity.html" %}
+        {% include "personal_space_tab_activity.html" %}
         {% else %}
-            <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
-                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
-                <div>Loading collaboration activity...</div>
-            </div>
+        <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
+            <i class="fas fa-spinner fa-spin"
+                style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
+            <div>Loading collaboration activity...</div>
+        </div>
         {% endif %}
     </div>
 
     <!-- Locked Notes Tab -->
-    <div id="tab-locked" class="tab-panel {{ 'active' if active_tab == 'locked' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'locked' else 'false' }}">
+    <div id="tab-locked" class="tab-panel {{ 'active' if active_tab == 'locked' else '' }}" role="tabpanel"
+        data-loaded="{{ 'true' if active_tab == 'locked' else 'false' }}">
         {% if active_tab == 'locked' %}
-            {% include "personal_space_tab_locked.html" %}
+        {% include "personal_space_tab_locked.html" %}
         {% else %}
-            <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
-                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
-                <div>Loading locked notes...</div>
-            </div>
+        <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
+            <i class="fas fa-spinner fa-spin"
+                style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
+            <div>Loading locked notes...</div>
+        </div>
         {% endif %}
     </div>
 
-    <div id="tab-vault" class="tab-panel {{ 'active' if active_tab == 'vault' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'vault' else 'false' }}">
+    <div id="tab-vault" class="tab-panel {{ 'active' if active_tab == 'vault' else '' }}" role="tabpanel"
+        data-loaded="{{ 'true' if active_tab == 'vault' else 'false' }}">
         {% if active_tab == 'vault' %}
-            {% include "personal_space_tab_vault.html" %}
+        {% include "personal_space_tab_vault.html" %}
         {% else %}
-            <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
-                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
-                <div>Loading vault...</div>
-            </div>
+        <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
+            <i class="fas fa-spinner fa-spin"
+                style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
+            <div>Loading vault...</div>
+        </div>
         {% endif %}
     </div>
 
-    <div id="tab-games" class="tab-panel {{ 'active' if active_tab == 'games' else '' }}" role="tabpanel" data-loaded="{{ 'true' if active_tab == 'games' else 'false' }}">
+    <div id="tab-games" class="tab-panel {{ 'active' if active_tab == 'games' else '' }}" role="tabpanel"
+        data-loaded="{{ 'true' if active_tab == 'games' else 'false' }}">
         {% if active_tab == 'games' %}
-            {% include "personal_space_tab_games.html" %}
+        {% include "personal_space_tab_games.html" %}
         {% else %}
-            <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
-                <i class="fas fa-spinner fa-spin" style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
-                <div>Loading games...</div>
-            </div>
+        <div class="tab-loading-state" style="text-align: center; padding: 3rem 1rem; color: var(--text-muted, #888);">
+            <i class="fas fa-spinner fa-spin"
+                style="font-size: 1.5rem; margin-bottom: 0.5rem; color: var(--primary-color, #3e2217);"></i>
+            <div>Loading games...</div>
+        </div>
         {% endif %}
     </div>
 </div>
@@ -592,7 +644,8 @@
             <div style="display: flex; flex-direction: column; gap: 0.5rem;">
                 <button type="button" class="share-mode-btn" data-mode="simple"
                     style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 10px; background: white; cursor: pointer; text-align: left; transition: all 0.2s;">
-                    <i class="fas fa-link" style="font-size: 1.15rem; color: var(--text-accent);" aria-hidden="true"></i>
+                    <i class="fas fa-link" style="font-size: 1.15rem; color: var(--text-accent);"
+                        aria-hidden="true"></i>
                     <div>
                         <div style="font-weight: 600; font-size: 0.9rem; color: #333;">Simple Share</div>
                         <div style="font-size: 0.75rem; color: #6f6f6f;">Send a read-only link to view your note</div>
@@ -600,26 +653,32 @@
                 </button>
                 <button type="button" class="share-mode-btn" data-mode="collaborate"
                     style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 10px; background: white; cursor: pointer; text-align: left; transition: all 0.2s;">
-                    <i class="fas fa-pen-to-square" style="font-size: 1.15rem; color: var(--text-accent);" aria-hidden="true"></i>
+                    <i class="fas fa-pen-to-square" style="font-size: 1.15rem; color: var(--text-accent);"
+                        aria-hidden="true"></i>
                     <div>
                         <div style="font-weight: 600; font-size: 0.9rem; color: #333;">Collaborate</div>
-                        <div style="font-size: 0.75rem; color: #6f6f6f;">Let someone edit, with version control & proposals</div>
+                        <div style="font-size: 0.75rem; color: #6f6f6f;">Let someone edit, with version control &
+                            proposals</div>
                     </div>
                 </button>
                 <button type="button" class="share-mode-btn" data-mode="direct_message"
                     style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 10px; background: white; cursor: pointer; text-align: left; transition: all 0.2s;">
-                    <i class="fas fa-paper-plane" style="font-size: 1.15rem; color: var(--text-accent);" aria-hidden="true"></i>
+                    <i class="fas fa-paper-plane" style="font-size: 1.15rem; color: var(--text-accent);"
+                        aria-hidden="true"></i>
                     <div>
                         <div style="font-weight: 600; font-size: 0.9rem; color: #333;">Send in Message</div>
-                        <div style="font-size: 0.75rem; color: #6f6f6f;">Send a private note link directly to a friend in chat</div>
+                        <div style="font-size: 0.75rem; color: #6f6f6f;">Send a private note link directly to a friend
+                            in chat</div>
                     </div>
                 </button>
                 <button type="button" class="share-mode-btn" data-mode="circle_feed"
                     style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 10px; background: white; cursor: pointer; text-align: left; transition: all 0.2s;">
-                    <i class="fas fa-users" style="font-size: 1.15rem; color: var(--text-accent);" aria-hidden="true"></i>
+                    <i class="fas fa-users" style="font-size: 1.15rem; color: var(--text-accent);"
+                        aria-hidden="true"></i>
                     <div>
                         <div style="font-weight: 600; font-size: 0.9rem; color: #333;">Post to Trusted Circle</div>
-                        <div style="font-size: 0.75rem; color: #6f6f6f;">Share this note to your circle's discussion feed</div>
+                        <div style="font-size: 0.75rem; color: #6f6f6f;">Share this note to your circle's discussion
+                            feed</div>
                     </div>
                 </button>
             </div>
@@ -663,7 +722,8 @@
             <div
                 style="padding: 0.6rem 0.75rem; background: #faf5f0; border: 1px solid #e8ddd3; border-radius: 6px; margin-bottom: 1rem;">
                 <div style="font-size: 0.78rem; color: #666;">
-                    After creating a link, use <strong>Share Settings</strong> to set surprise themes, time capsules, photos,
+                    After creating a link, use <strong>Share Settings</strong> to set surprise themes, time capsules,
+                    photos,
                     music, and more.
                 </div>
             </div>
@@ -694,26 +754,36 @@
                 </button>
             </div>
             <div style="margin-bottom: 1rem;">
-                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Select Recipient</label>
-                <div id="share-dm-recipient-loading" style="font-size: 0.82rem; color: #6f6f6f; padding: 0.5rem 0;">Loading contacts...</div>
-                <select id="share-dm-recipient-select" style="display: none; width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.88rem;">
+                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Select
+                    Recipient</label>
+                <div id="share-dm-recipient-loading" style="font-size: 0.82rem; color: #6f6f6f; padding: 0.5rem 0;">
+                    Loading contacts...</div>
+                <select id="share-dm-recipient-select"
+                    style="display: none; width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.88rem;">
                 </select>
-                <div id="share-dm-no-recipients" style="display: none; padding: 0.75rem; background: #faf8f7; border: 1px solid #eee; border-radius: 8px; font-size: 0.82rem; color: #777;">
-                    No active chat contacts found. Start a conversation in <a href="/messages" style="color: var(--primary-color); font-weight: 600;">Messages</a> first.
+                <div id="share-dm-no-recipients"
+                    style="display: none; padding: 0.75rem; background: #faf8f7; border: 1px solid #eee; border-radius: 8px; font-size: 0.82rem; color: #777;">
+                    No active chat contacts found. Start a conversation in <a href="/messages"
+                        style="color: var(--primary-color); font-weight: 600;">Messages</a> first.
                 </div>
             </div>
             <div style="margin-bottom: 1rem;">
-                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Permissions</label>
-                <select id="share-dm-permissions" style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.88rem;">
+                <label
+                    style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Permissions</label>
+                <select id="share-dm-permissions"
+                    style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.88rem;">
                     <option value="view">View Only</option>
                     <option value="edit">Can Edit</option>
                 </select>
             </div>
             <div style="margin-bottom: 1rem;">
-                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Message (Optional)</label>
-                <textarea id="share-dm-message" rows="2" placeholder="Add a personal note..." style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; font-size: 0.88rem; resize: vertical; box-sizing: border-box;"></textarea>
+                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Message
+                    (Optional)</label>
+                <textarea id="share-dm-message" rows="2" placeholder="Add a personal note..."
+                    style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; font-size: 0.88rem; resize: vertical; box-sizing: border-box;"></textarea>
             </div>
-            <button type="button" id="btn-send-dm-share" class="btn comment-btn" style="width: 100%; padding: 0.75rem; font-weight: 600; border-radius: 8px;">
+            <button type="button" id="btn-send-dm-share" class="btn comment-btn"
+                style="width: 100%; padding: 0.75rem; font-weight: 600; border-radius: 8px;">
                 Send Link in Message
             </button>
         </div>
@@ -727,19 +797,28 @@
                 </button>
             </div>
             <div style="margin-bottom: 1rem;">
-                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Select Circle</label>
-                <div id="share-circle-loading" style="font-size: 0.82rem; color: #6f6f6f; padding: 0.5rem 0;">Loading circles...</div>
-                <select id="share-circle-select" style="display: none; width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.88rem;">
+                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Select
+                    Circle</label>
+                <div id="share-circle-loading" style="font-size: 0.82rem; color: #6f6f6f; padding: 0.5rem 0;">Loading
+                    circles...</div>
+                <select id="share-circle-select"
+                    style="display: none; width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; background: #fff; font-size: 0.88rem;">
                 </select>
-                <div id="share-circle-empty" style="display: none; padding: 0.75rem; background: #faf8f7; border: 1px solid #eee; border-radius: 8px; font-size: 0.82rem; color: #777;">
-                    You have not joined any circles yet. <a href="/circles" style="color: var(--primary-color); font-weight: 600;">Join or create a Circle</a>.
+                <div id="share-circle-empty"
+                    style="display: none; padding: 0.75rem; background: #faf8f7; border: 1px solid #eee; border-radius: 8px; font-size: 0.82rem; color: #777;">
+                    You have not joined any circles yet. <a href="/circles"
+                        style="color: var(--primary-color); font-weight: 600;">Join or create a Circle</a>.
                 </div>
             </div>
             <div style="margin-bottom: 1rem;">
-                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Caption (Optional)</label>
-                <textarea id="share-circle-caption" rows="2" placeholder="Write something to accompany your shared note..." style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; font-size: 0.88rem; resize: vertical; box-sizing: border-box;"></textarea>
+                <label style="display: block; margin-bottom: 0.3rem; font-weight: 600; font-size: 0.88rem;">Caption
+                    (Optional)</label>
+                <textarea id="share-circle-caption" rows="2"
+                    placeholder="Write something to accompany your shared note..."
+                    style="width: 100%; padding: 0.6rem; border-radius: 8px; border: 1px solid #ddd; font-size: 0.88rem; resize: vertical; box-sizing: border-box;"></textarea>
             </div>
-            <button type="button" id="btn-post-circle-share" class="btn comment-btn" style="width: 100%; padding: 0.75rem; font-weight: 600; border-radius: 8px;">
+            <button type="button" id="btn-post-circle-share" class="btn comment-btn"
+                style="width: 100%; padding: 0.75rem; font-weight: 600; border-radius: 8px;">
                 Post to Circle Feed
             </button>
         </div>
@@ -1039,7 +1118,8 @@
         <!-- PIN Reset: Code Entry View -->
         <div id="pin-reset-code-view" style="display: none; text-align: center;">
             <h2 style="margin: 0 0 0.5rem 0; color: #3e2217; font-size: 1.3rem;">Verify Identity</h2>
-            <p id="pin-reset-desc" style="margin: 0 0 1rem 0; color: #6f6f6f; font-size: 0.85rem;">Enter the 6-digit code
+            <p id="pin-reset-desc" style="margin: 0 0 1rem 0; color: #6f6f6f; font-size: 0.85rem;">Enter the 6-digit
+                code
                 sent to your email</p>
             <div id="pin-reset-error"
                 style="color: #d32f2f; font-size: 0.85rem; min-height: 1.2rem; margin-bottom: 0.5rem;"></div>
@@ -1127,8 +1207,8 @@
         csrfToken: '{{ csrf_token() }}',
         userId: '{{ current_user.id }}',
         isPremium: {{ 'true' if user_is_premium else 'false' }},
-        isGuest: {{ 'true' if current_user.is_authenticated and current_user.is_guest else 'false' }},
-        isNewUser: {{ 'true' if total_notes_count < 5 else 'false' }}
+    isGuest: { { 'true' if current_user.is_authenticated and current_user.is_guest else 'false' } },
+    isNewUser: { { 'true' if total_notes_count < 5 else 'false' } }
     };
 
     // --- On-Demand Math & Markdown Loader ---
@@ -3919,7 +3999,8 @@
         const charCountContainer = charCount?.parentElement;
 
         if (noteInput && charCount) {
-            const maxChars = {{ user_max_chars }};
+            const maxChars = {{ user_max_chars }
+        };
 
         const dangerThreshold = Math.floor(maxChars * 0.9);
         const warningThreshold = Math.floor(maxChars * 0.75);
@@ -5389,12 +5470,18 @@
 
 <!-- Interactive Studio Modal: Note Sharing & Surprise Links -->
 <!-- Share Feature Overview Modal -->
-<div id="share-lesson-modal" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: var(--modal-overlay, rgba(0,0,0,0.5)); backdrop-filter: blur(4px); z-index: 11000; align-items: center; justify-content: center; padding: 1rem;">
-    <div class="modal-card" style="background: var(--card-bg, #ffffff); border-radius: 16px; max-width: 480px; width: 100%; box-shadow: 0 12px 48px rgba(0,0,0,0.22); border: 1px solid var(--border-color, #eee); display: flex; flex-direction: column;">
+<div id="share-lesson-modal" class="modal-overlay"
+    style="display: none; position: fixed; inset: 0; background: var(--modal-overlay, rgba(0,0,0,0.5)); backdrop-filter: blur(4px); z-index: 11000; align-items: center; justify-content: center; padding: 1rem;">
+    <div class="modal-card"
+        style="background: var(--card-bg, #ffffff); border-radius: 16px; max-width: 480px; width: 100%; box-shadow: 0 12px 48px rgba(0,0,0,0.22); border: 1px solid var(--border-color, #eee); display: flex; flex-direction: column;">
         <!-- Modal Header -->
-        <div style="padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--border-color, #eee); display: flex; align-items: center; justify-content: space-between;">
-            <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-dark-color, #333); font-weight: 700;">How Sharing Works</h3>
-            <button type="button" onclick="closeInteractiveShareLesson()" style="background: transparent; border: none; font-size: 1.2rem; color: var(--text-muted, #999); cursor: pointer; padding: 0;" aria-label="Close">&times;</button>
+        <div
+            style="padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--border-color, #eee); display: flex; align-items: center; justify-content: space-between;">
+            <h3 style="margin: 0; font-size: 1.05rem; color: var(--text-dark-color, #333); font-weight: 700;">How
+                Sharing Works</h3>
+            <button type="button" onclick="closeInteractiveShareLesson()"
+                style="background: transparent; border: none; font-size: 1.2rem; color: var(--text-muted, #999); cursor: pointer; padding: 0;"
+                aria-label="Close">&times;</button>
         </div>
 
         <!-- Modal Body -->
@@ -5405,51 +5492,78 @@
 
             <!-- Feature rows -->
             <div style="display: flex; flex-direction: column; gap: 0.75rem;">
-                <div style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
-                    <strong style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Share with a Link</strong>
-                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Create a secure read-only or collaborative link to any note. Recipients open it in their browser.</span>
+                <div
+                    style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
+                    <strong
+                        style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Share
+                        with a Link</strong>
+                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Create a
+                        secure read-only or collaborative link to any note. Recipients open it in their browser.</span>
                 </div>
 
-                <div style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
-                    <strong style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Surprise Themes</strong>
-                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Wrap your note in celebration, love, birthday, or gratitude animations with ambient audio.</span>
+                <div
+                    style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
+                    <strong
+                        style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Surprise
+                        Themes</strong>
+                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Wrap your
+                        note in celebration, love, birthday, or gratitude animations with ambient audio.</span>
                 </div>
 
-                <div style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
-                    <strong style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Security Controls</strong>
-                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Add optional 4-digit passcodes and set self-destruct timers on shared links.</span>
+                <div
+                    style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
+                    <strong
+                        style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Security
+                        Controls</strong>
+                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Add optional
+                        4-digit passcodes and set self-destruct timers on shared links.</span>
                 </div>
 
-                <div style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
-                    <strong style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Collaborate</strong>
-                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Recipients can propose edits that you review and approve before merging.</span>
+                <div
+                    style="background: var(--surface-bg, #f9f9f9); border: 1px solid var(--border-color, #eee); border-radius: 10px; padding: 0.8rem 1rem;">
+                    <strong
+                        style="font-size: 0.88rem; color: var(--text-dark-color, #333); display: block; margin-bottom: 0.2rem;">Collaborate</strong>
+                    <span style="font-size: 0.8rem; color: var(--text-secondary, #555); line-height: 1.4;">Recipients
+                        can propose edits that you review and approve before merging.</span>
                 </div>
             </div>
         </div>
 
         <!-- Modal Footer -->
-        <div style="padding: 1rem 1.5rem; border-top: 1px solid var(--border-color, #eee); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
-            <button type="button" onclick="closeInteractiveShareLesson()" class="btn btn-sm" style="background: transparent; color: var(--text-secondary, #555); border: 1px solid var(--border-color, #ddd); border-radius: 8px; font-size: 0.82rem; padding: 0.4rem 1rem; font-weight: 600;">Got it</button>
-            <a href="/register" class="btn btn-sm" style="background: var(--primary-color, #3e2217); color: var(--text-light-color, #fff); border-radius: 8px; font-size: 0.82rem; padding: 0.4rem 1rem; font-weight: 600; text-decoration: none;">Sign Up to Start Sharing</a>
+        <div
+            style="padding: 1rem 1.5rem; border-top: 1px solid var(--border-color, #eee); display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;">
+            <button type="button" onclick="closeInteractiveShareLesson()" class="btn btn-sm"
+                style="background: transparent; color: var(--text-secondary, #555); border: 1px solid var(--border-color, #ddd); border-radius: 8px; font-size: 0.82rem; padding: 0.4rem 1rem; font-weight: 600;">Got
+                it</button>
+            <a href="/register" class="btn btn-sm"
+                style="background: var(--primary-color, #3e2217); color: var(--text-light-color, #fff); border-radius: 8px; font-size: 0.82rem; padding: 0.4rem 1rem; font-weight: 600; text-decoration: none;">Sign
+                Up to Start Sharing</a>
         </div>
     </div>
 </div>
 
 <!-- Guest Share Guard Modal -->
-<div id="guest-share-guard-modal" class="modal-overlay" style="display: none; position: fixed; inset: 0; background: var(--modal-overlay, rgba(0,0,0,0.5)); backdrop-filter: blur(4px); z-index: 11000; align-items: center; justify-content: center; padding: 1rem;">
-    <div class="modal-card" style="background: var(--card-bg, #ffffff); border-radius: 16px; max-width: 480px; width: 100%; padding: 1.5rem; box-shadow: 0 10px 40px rgba(0,0,0,0.2); border: 1px solid var(--border-color, #eee); text-align: center;">
-        <h3 style="margin: 0 0 0.5rem 0; font-size: 1.05rem; color: var(--text-dark-color, #333); font-weight: 700;">Registered Account Feature</h3>
+<div id="guest-share-guard-modal" class="modal-overlay"
+    style="display: none; position: fixed; inset: 0; background: var(--modal-overlay, rgba(0,0,0,0.5)); backdrop-filter: blur(4px); z-index: 11000; align-items: center; justify-content: center; padding: 1rem;">
+    <div class="modal-card"
+        style="background: var(--card-bg, #ffffff); border-radius: 16px; max-width: 480px; width: 100%; padding: 1.5rem; box-shadow: 0 10px 40px rgba(0,0,0,0.2); border: 1px solid var(--border-color, #eee); text-align: center;">
+        <h3 style="margin: 0 0 0.5rem 0; font-size: 1.05rem; color: var(--text-dark-color, #333); font-weight: 700;">
+            Registered Account Feature</h3>
         <p style="font-size: 0.86rem; color: var(--text-secondary, #555); line-height: 1.5; margin-bottom: 1.2rem;">
-            Public note sharing requires a registered account to prevent abuse. See how sharing works or sign up for a free account.
+            Public note sharing requires a registered account to prevent abuse. See how sharing works or sign up for a
+            free account.
         </p>
         <div style="display: flex; flex-direction: column; gap: 0.6rem;">
-            <button type="button" onclick="closeGuestShareGuardModal(); openInteractiveShareLesson();" class="btn" style="background: transparent; color: var(--primary-color, #3e2217); border: 1.5px solid var(--primary-color, #3e2217); border-radius: 8px; font-weight: 600; font-size: 0.85rem; padding: 0.55rem 1rem;">
+            <button type="button" onclick="closeGuestShareGuardModal(); openInteractiveShareLesson();" class="btn"
+                style="background: transparent; color: var(--primary-color, #3e2217); border: 1.5px solid var(--primary-color, #3e2217); border-radius: 8px; font-weight: 600; font-size: 0.85rem; padding: 0.55rem 1rem;">
                 See How Sharing Works
             </button>
-            <a href="/register" class="btn" style="background: var(--primary-color, #3e2217); color: var(--text-light-color, #fff); border-radius: 8px; font-weight: 600; font-size: 0.85rem; padding: 0.55rem 1rem; text-decoration: none;">
+            <a href="/register" class="btn"
+                style="background: var(--primary-color, #3e2217); color: var(--text-light-color, #fff); border-radius: 8px; font-weight: 600; font-size: 0.85rem; padding: 0.55rem 1rem; text-decoration: none;">
                 Sign Up Free
             </a>
-            <button type="button" onclick="closeGuestShareGuardModal()" style="background: transparent; border: none; color: var(--text-muted, #999); font-size: 0.8rem; cursor: pointer; margin-top: 0.2rem;">
+            <button type="button" onclick="closeGuestShareGuardModal()"
+                style="background: transparent; border: none; color: var(--text-muted, #999); font-size: 0.8rem; cursor: pointer; margin-top: 0.2rem;">
                 Dismiss
             </button>
         </div>
@@ -5457,22 +5571,22 @@
 </div>
 
 <script>
-    window.openInteractiveShareLesson = function() {
+    window.openInteractiveShareLesson = function () {
         const modal = document.getElementById('share-lesson-modal');
         if (modal) modal.style.display = 'flex';
     };
 
-    window.closeInteractiveShareLesson = function() {
+    window.closeInteractiveShareLesson = function () {
         const modal = document.getElementById('share-lesson-modal');
         if (modal) modal.style.display = 'none';
     };
 
-    window.openGuestShareGuardModal = function() {
+    window.openGuestShareGuardModal = function () {
         const modal = document.getElementById('guest-share-guard-modal');
         if (modal) modal.style.display = 'flex';
     };
 
-    window.closeGuestShareGuardModal = function() {
+    window.closeGuestShareGuardModal = function () {
         const modal = document.getElementById('guest-share-guard-modal');
         if (modal) modal.style.display = 'none';
     };

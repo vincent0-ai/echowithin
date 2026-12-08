@@ -40,10 +40,10 @@
         flex: 1;
         min-width: 0;
         padding: 0.4rem 0.6rem;
-        border: 1px solid rgba(255,255,255,0.3);
+        border: 1px solid rgba(255, 255, 255, 0.3);
         border-radius: 6px;
         font-size: 0.78rem;
-        background: rgba(255,255,255,0.15);
+        background: rgba(255, 255, 255, 0.15);
         color: white;
         box-sizing: border-box;
         overflow: hidden;
@@ -53,9 +53,9 @@
     .link-box button {
         flex-shrink: 0;
         white-space: nowrap;
-        background: rgba(255,255,255,0.2);
+        background: rgba(255, 255, 255, 0.2);
         color: white;
-        border: 1px solid rgba(255,255,255,0.3);
+        border: 1px solid rgba(255, 255, 255, 0.3);
         padding: 0.4rem 0.7rem;
         border-radius: 6px;
         font-size: 0.78rem;
@@ -116,7 +116,8 @@
         margin-top: 0.15rem;
     }
 
-    .form-select, .form-input {
+    .form-select,
+    .form-input {
         width: 100%;
         padding: 0.5rem 0.6rem;
         border: 1px solid #ddd;
@@ -127,7 +128,8 @@
         font-family: inherit;
     }
 
-    .form-select:focus, .form-input:focus {
+    .form-select:focus,
+    .form-input:focus {
         outline: none;
         border-color: #3e2217;
     }
@@ -214,7 +216,8 @@
         <p>Configure how recipients experience this shared note</p>
         <div class="link-box">
             <input type="text" value="{{ share_url }}" readonly id="share-link-input" onclick="this.select()">
-            <button onclick="navigator.clipboard.writeText(document.getElementById('share-link-input').value); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy', 2000);">Copy</button>
+            <button
+                onclick="navigator.clipboard.writeText(document.getElementById('share-link-input').value); this.textContent='Copied!'; setTimeout(()=>this.textContent='Copy', 2000);">Copy</button>
         </div>
     </div>
 
@@ -242,7 +245,8 @@
     </div>
 
     <!-- Editable settings form -->
-    <form action="{{ url_for('sharing.api_update_share_settings', share_id=share.share_id) }}" method="POST" enctype="multipart/form-data">
+    <form action="{{ url_for('sharing.api_update_share_settings', share_id=share.share_id) }}" method="POST"
+        enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <!-- Share Style -->
@@ -251,67 +255,87 @@
             <div class="form-group">
                 <label for="surprise-theme">Theme</label>
                 <select name="surprise_theme" id="surprise-theme" class="form-select">
-                    <option value="none" {{ 'selected' if share.surprise_theme == 'none' or not share.surprise_theme }}>Standard Note</option>
-                    <option value="valentine" {{ 'selected' if share.surprise_theme == 'valentine' }}>Valentine Surprise</option>
-                    <option value="birthday" {{ 'selected' if share.surprise_theme == 'birthday' }}>Birthday Surprise</option>
-                    <option value="anniversary" {{ 'selected' if share.surprise_theme == 'anniversary' }}>Anniversary Surprise</option>
-                    <option value="celebration" {{ 'selected' if share.surprise_theme == 'celebration' }}>Celebration Surprise</option>
-                    <option value="graduation" {{ 'selected' if share.surprise_theme == 'graduation' }}>Graduation Surprise</option>
-                    <option value="thankyou" {{ 'selected' if share.surprise_theme == 'thankyou' }}>Thank You</option>
-                    <option value="apology" {{ 'selected' if share.surprise_theme == 'apology' }}>Apology</option>
-                    <option value="custom" {{ 'selected' if share.surprise_theme == 'custom' }}>Custom Coded Theme</option>
+                    <option value="none" {{ 'selected' if share.surprise_theme=='none' or not share.surprise_theme }}>
+                        Standard Note</option>
+                    <option value="valentine" {{ 'selected' if share.surprise_theme=='valentine' }}>Valentine Surprise
+                    </option>
+                    <option value="birthday" {{ 'selected' if share.surprise_theme=='birthday' }}>Birthday Surprise
+                    </option>
+                    <option value="anniversary" {{ 'selected' if share.surprise_theme=='anniversary' }}>Anniversary
+                        Surprise</option>
+                    <option value="celebration" {{ 'selected' if share.surprise_theme=='celebration' }}>Celebration
+                        Surprise</option>
+                    <option value="graduation" {{ 'selected' if share.surprise_theme=='graduation' }}>Graduation
+                        Surprise</option>
+                    <option value="thankyou" {{ 'selected' if share.surprise_theme=='thankyou' }}>Thank You</option>
+                    <option value="apology" {{ 'selected' if share.surprise_theme=='apology' }}>Apology</option>
+                    <option value="custom" {{ 'selected' if share.surprise_theme=='custom' }}>Custom Coded Theme
+                    </option>
                 </select>
             </div>
 
-            <div id="custom-theme-editor" style="display: {{ 'block' if share.surprise_theme == 'custom' else 'none' }}; margin-top: 0.75rem;">
+            <div id="custom-theme-editor"
+                style="display: {{ 'block' if share.surprise_theme == 'custom' else 'none' }}; margin-top: 0.75rem;">
                 <div class="form-group">
                     <label for="custom-theme-mode">Display Layout</label>
                     <select name="custom_theme_mode" id="custom-theme-mode" class="form-select">
-                        <option value="immersive" {{ 'selected' if custom_theme_mode == 'immersive' }}>Full Interactive Site (with Note tab)</option>
-                        <option value="card" {{ 'selected' if custom_theme_mode == 'card' }}>Embedded Above Note</option>
+                        <option value="immersive" {{ 'selected' if custom_theme_mode=='immersive' }}>Full Interactive
+                            Site</option>
+                        <option value="card" {{ 'selected' if custom_theme_mode=='card' }}>Embedded Above Note</option>
                     </select>
                 </div>
 
                 <div class="form-group">
                     <label class="form-checkbox">
-                        <input type="checkbox" name="custom_theme_auto_note" value="true"
-                            {{ 'checked' if custom_theme_auto_note is not defined or custom_theme_auto_note }}>
+                        <input type="checkbox" name="custom_theme_auto_note" value="true" {{ 'checked' if
+                            custom_theme_auto_note is not defined or custom_theme_auto_note }}>
                         Auto-include note text if not embedded in code
                     </label>
-                    <div class="help-text">Appends your note text inside the site unless your code uses <code>&#123;&#123;NOTE_CONTENT&#125;&#125;</code> or <code>window.ECHOWITHIN_NOTE</code>.</div>
+                    <div class="help-text">Appends your note text inside the site unless your code uses
+                        <code>&#123;&#123;NOTE_CONTENT&#125;&#125;</code> or <code>window.ECHOWITHIN_NOTE</code>.</div>
                 </div>
 
                 <div class="form-group">
-                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
+                    <div
+                        style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
                         <label for="custom-theme-html" style="margin:0;">Theme Source Code (HTML / CSS / JS)</label>
                         <div id="custom-theme-templates" style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-                            <button type="button" data-template="birthday" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Birthday</button>
-                            <button type="button" data-template="multipage" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Multi-Page</button>
-                            <button type="button" data-template="blank" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Blank</button>
+                            <button type="button" data-template="birthday"
+                                style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Birthday</button>
+                            <button type="button" data-template="multipage"
+                                style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Multi-Page</button>
+                            <button type="button" data-template="blank"
+                                style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Blank</button>
                         </div>
                     </div>
-                    <textarea name="custom_theme_html" id="custom-theme-html" rows="12" maxlength="{{ max_custom_theme_chars or 100000 }}"
+                    <textarea name="custom_theme_html" id="custom-theme-html" rows="12"
+                        maxlength="{{ max_custom_theme_chars or 100000 }}"
                         placeholder="Paste HTML, CSS, and JS for your custom coded theme..."
                         style="width:100%;padding:0.65rem;border:1px solid #ddd;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.78rem;line-height:1.45;box-sizing:border-box;resize:vertical;">{{ custom_theme_html }}</textarea>
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.3rem;">
                         <span id="custom-theme-char-count" style="font-size:0.72rem;color:#6f6f6f;">0 / 100,000</span>
                         <button type="button" id="custom-theme-preview-btn"
-                            style="font-size:0.76rem;padding:0.3rem 0.7rem;border:1px solid #3e2217;background:#fff;color:#3e2217;border-radius:6px;cursor:pointer;font-weight:600;">Preview Site</button>
+                            style="font-size:0.76rem;padding:0.3rem 0.7rem;border:1px solid #3e2217;background:#fff;color:#3e2217;border-radius:6px;cursor:pointer;font-weight:600;">Preview
+                            Site</button>
                     </div>
-                    <div id="custom-theme-error" role="alert" style="display:none;color:#b91c1c;font-size:0.76rem;margin-top:0.25rem;"></div>
+                    <div id="custom-theme-error" role="alert"
+                        style="display:none;color:#b91c1c;font-size:0.76rem;margin-top:0.25rem;"></div>
                 </div>
 
-                <div id="custom-theme-preview-wrap" style="display:none;margin-top:0.5rem;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#1e1e26;">
+                <div id="custom-theme-preview-wrap"
+                    style="display:none;margin-top:0.5rem;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#1e1e26;">
                     <iframe id="custom-theme-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer"
-                        title="Custom theme preview" style="width:100%;height:340px;border:none;display:block;"></iframe>
+                        title="Custom theme preview"
+                        style="width:100%;height:340px;border:none;display:block;"></iframe>
                 </div>
             </div>
 
-            <div id="surprise-options" style="display: {{ 'block' if share.surprise_theme and share.surprise_theme != 'none' else 'none' }};">
+            <div id="surprise-options"
+                style="display: {{ 'block' if share.surprise_theme and share.surprise_theme != 'none' else 'none' }};">
                 <div class="form-group">
                     <label class="form-checkbox">
-                        <input type="checkbox" name="use_typewriter" value="true"
-                            {{ 'checked' if share.use_typewriter }}>
+                        <input type="checkbox" name="use_typewriter" value="true" {{ 'checked' if share.use_typewriter
+                            }}>
                         Typewriter Effect
                     </label>
                     <div class="help-text">Text reveals letter by letter for a personal touch</div>
@@ -327,8 +351,8 @@
                     Personal Photo (Optional)
                     {% if not user_is_premium %}<span class="premium-tag">Premium</span>{% endif %}
                 </label>
-                <input type="file" name="valentine_photo" accept="image/*" class="form-input"
-                    {% if not user_is_premium %}disabled{% endif %}
+                <input type="file" name="valentine_photo" accept="image/*" class="form-input" {% if not user_is_premium
+                    %}disabled{% endif %}
                     style="{% if not user_is_premium %}opacity:0.5;cursor:not-allowed;{% endif %}">
                 {% if valentine_photo %}
                 <div class="media-preview">Current photo attached</div>
@@ -340,8 +364,8 @@
                     Background Music (Optional)
                     {% if not user_is_premium %}<span class="premium-tag">Premium</span>{% endif %}
                 </label>
-                <input type="file" name="valentine_audio" accept="audio/*" class="form-input"
-                    {% if not user_is_premium %}disabled{% endif %}
+                <input type="file" name="valentine_audio" accept="audio/*" class="form-input" {% if not user_is_premium
+                    %}disabled{% endif %}
                     style="{% if not user_is_premium %}opacity:0.5;cursor:not-allowed;{% endif %}">
                 {% if valentine_audio %}
                 <div class="media-preview">Current audio attached</div>
@@ -353,8 +377,8 @@
                     Document (Optional)
                     {% if not user_is_premium %}<span class="premium-tag">Premium</span>{% endif %}
                 </label>
-                <input type="file" name="valentine_document" accept=".pdf,.doc,.docx,.txt,.rtf" class="form-input"
-                    {% if not user_is_premium %}disabled{% endif %}
+                <input type="file" name="valentine_document" accept=".pdf,.doc,.docx,.txt,.rtf" class="form-input" {% if
+                    not user_is_premium %}disabled{% endif %}
                     style="{% if not user_is_premium %}opacity:0.5;cursor:not-allowed;{% endif %}">
                 {% if valentine_document %}
                 <div class="media-preview">Current document attached</div>
@@ -369,11 +393,13 @@
                 <label for="unlock-date">Unlock Date</label>
                 <input type="datetime-local" id="unlock-date" class="form-input">
                 <input type="hidden" name="unlock_date_utc" id="unlock-date-utc">
-                <div class="help-text">Leave empty to make the note available immediately. Set a future date to lock the note until then.</div>
+                <div class="help-text">Leave empty to make the note available immediately. Set a future date to lock the
+                    note until then.</div>
             </div>
             {% if unlock_date_str %}
             <div class="capsule-info">
-                This note is currently locked as a Time Capsule. Recipients will see a countdown timer until the unlock date. You (the owner) can always view the note.
+                This note is currently locked as a Time Capsule. Recipients will see a countdown timer until the unlock
+                date. You (the owner) can always view the note.
             </div>
             {% endif %}
         </div>
@@ -384,9 +410,8 @@
             <h3>Collaboration</h3>
             <div class="form-group">
                 <label class="form-checkbox">
-                    <input type="checkbox" name="auto_approve" value="true"
-                        {{ 'checked' if share.auto_approve }}
-                        {% if not user_is_premium %}disabled{% endif %}>
+                    <input type="checkbox" name="auto_approve" value="true" {{ 'checked' if share.auto_approve }} {% if
+                        not user_is_premium %}disabled{% endif %}>
                     Auto-approve trusted collaborators
                     {% if not user_is_premium %}<span class="premium-tag">Premium</span>{% endif %}
                 </label>
@@ -439,42 +464,43 @@
 
         // On page load: convert the UTC ISO string from the server to local
         // for the datetime-local input.
-        const serverUtc = {{ unlock_date_str|tojson }};
-        if (serverUtc) {
-            const utcDate = (window.parseServerTime && window.parseServerTime(serverUtc)) || new Date(serverUtc);
-            if (utcDate && !isNaN(utcDate.getTime())) {
-                // Format as YYYY-MM-DDTHH:MM for datetime-local (in local timezone)
-                const pad = (n) => String(n).padStart(2, '0');
-                const localStr = utcDate.getFullYear() + '-' +
-                    pad(utcDate.getMonth() + 1) + '-' +
-                    pad(utcDate.getDate()) + 'T' +
-                    pad(utcDate.getHours()) + ':' +
-                    pad(utcDate.getMinutes());
-                dateInput.value = localStr;
-            }
+        const serverUtc = {{ unlock_date_str| tojson
+    }};
+    if (serverUtc) {
+        const utcDate = (window.parseServerTime && window.parseServerTime(serverUtc)) || new Date(serverUtc);
+        if (utcDate && !isNaN(utcDate.getTime())) {
+            // Format as YYYY-MM-DDTHH:MM for datetime-local (in local timezone)
+            const pad = (n) => String(n).padStart(2, '0');
+            const localStr = utcDate.getFullYear() + '-' +
+                pad(utcDate.getMonth() + 1) + '-' +
+                pad(utcDate.getDate()) + 'T' +
+                pad(utcDate.getHours()) + ':' +
+                pad(utcDate.getMinutes());
+            dateInput.value = localStr;
         }
+    }
 
-        // Sync the hidden UTC field whenever the datetime-local value changes
-        function syncUtcField() {
-            const val = dateInput.value;
-            if (val) {
-                // datetime-local gives a local time string; convert to UTC ISO
-                const localDate = new Date(val);
-                if (!isNaN(localDate.getTime())) {
-                    hiddenUtc.value = localDate.toISOString();
-                } else {
-                    hiddenUtc.value = '';
-                }
+    // Sync the hidden UTC field whenever the datetime-local value changes
+    function syncUtcField() {
+        const val = dateInput.value;
+        if (val) {
+            // datetime-local gives a local time string; convert to UTC ISO
+            const localDate = new Date(val);
+            if (!isNaN(localDate.getTime())) {
+                hiddenUtc.value = localDate.toISOString();
             } else {
                 hiddenUtc.value = '';
             }
+        } else {
+            hiddenUtc.value = '';
         }
+    }
 
-        dateInput.addEventListener('change', syncUtcField);
-        dateInput.addEventListener('input', syncUtcField);
-        // Initial sync in case a value was pre-filled
-        syncUtcField();
-    })();
+    dateInput.addEventListener('change', syncUtcField);
+    dateInput.addEventListener('input', syncUtcField);
+    // Initial sync in case a value was pre-filled
+    syncUtcField();
+    }) ();
 
     // --- Async form submission with progress bar ---
     (function () {

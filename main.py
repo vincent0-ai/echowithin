@@ -94,7 +94,7 @@ from slugify import slugify
 from bson.objectid import ObjectId
 from bson.errors import InvalidId
 from ratelimit import RateLimitException
-from security import (safe_object_id, RealIPWSGIMiddleware, get_client_ip,
+from security import (safe_object_id, RealIPWSGIMiddleware, GzipRequestWSGIMiddleware, get_client_ip,
     encrypt_dm, decrypt_dm, generate_signed_cloudinary_url, re_sign_cloudinary_url,
     decrypt_media_bytes, build_media_serve_url, media_serve_token_valid, is_media_proxy_url)
 from utils import (linkify_filter, markdown_filter,
@@ -539,6 +539,8 @@ socketio = SocketIO(cors_allowed_origins=_ALLOWED_ORIGINS, async_mode='gevent',
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 # Ensure REMOTE_ADDR is accurately set to the client's real IP behind Cloudflare & Traefik
 app.wsgi_app = RealIPWSGIMiddleware(app.wsgi_app)
+# Transparently decompress Content-Encoding: gzip request bodies from mobile clients
+app.wsgi_app = GzipRequestWSGIMiddleware(app.wsgi_app)
 
 if not app.debug:
     log_file_path = 'echowithin.log'

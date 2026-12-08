@@ -1,4 +1,6 @@
 import os
+import io
+import zlib
 import base64
 import hashlib
 import datetime
@@ -501,6 +503,93 @@ class RealIPWSGIMiddleware:
             environ['REMOTE_ADDR'] = x_real.strip()
 
         return self.wsgi_app(environ, start_response)
+
+
+class GzipRequestWSGIMiddleware:
+    """WSGI middleware that transparently decompresses Content-Encoding: gzip request bodies.
+
+    Mobile clients (e.g., Android OkHttp GzipRequestInterceptor) send gzip-compressed
+    JSON payloads with Content-Encoding: gzip (and often Transfer-Encoding: chunked).
+    Flask/Werkzeug does not decompress gzipped request bodies natively.
+    """
+
+    def __init__(self, wsgi_app, max_decompressed_bytes=16 * 1024 * 1024):
+        self.wsgi_app = wsgi_app
+        self.max_decompressed_bytes = max_decompressed_bytes
+
+    def __call__(self, environ, start_response):
+        encoding = environ.get('HTTP_CONTENT_ENCODING', '').strip().lower()
+        if encoding != 'gzip':
+            return self.wsgi_app(environ, start_response)
+
+        stream = environ.get('wsgi.input')
+        if stream is None:
+            return self.wsgi_app(environ, start_response)
+
+        raw_cl = environ.get('CONTENT_LENGTH')
+        remaining = None
+        if raw_cl:
+            try:
+                remaining = int(raw_cl)
+            except (TypeError, ValueError):
+                remaining = None
+
+        decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        chunks = []
+        total_out = 0
+        chunk_size = 65536
+
+        try:
+            while True:
+                to_read = chunk_size if remaining is None else min(chunk_size, remaining)
+                if to_read <= 0:
+                    break
+                data = stream.read(to_read)
+                if not data:
+                    break
+                if remaining is not None:
+                    remaining -= len(data)
+                out = decompressor.decompress(data, self.max_decompressed_bytes - total_out + 1)
+                total_out += len(out)
+                if total_out > self.max_decompressed_bytes:
+                    return self._error_response(
+                        start_response, '413 Payload Too Large', '{"error": "Request body too large"}'
+                    )
+                chunks.append(out)
+
+            tail = decompressor.flush()
+            if tail:
+                total_out += len(tail)
+                if total_out > self.max_decompressed_bytes:
+                    return self._error_response(
+                        start_response, '413 Payload Too Large', '{"error": "Request body too large"}'
+                    )
+                chunks.append(tail)
+
+            if not decompressor.eof and total_out > 0:
+                return self._error_response(
+                    start_response, '400 Bad Request', '{"error": "Incomplete gzip request body"}'
+                )
+        except zlib.error:
+            return self._error_response(
+                start_response, '400 Bad Request', '{"error": "Invalid gzip request body"}'
+            )
+
+        decompressed = b''.join(chunks)
+        environ['wsgi.input'] = io.BytesIO(decompressed)
+        environ['CONTENT_LENGTH'] = str(len(decompressed))
+        environ.pop('HTTP_CONTENT_ENCODING', None)
+        environ.pop('HTTP_TRANSFER_ENCODING', None)
+        return self.wsgi_app(environ, start_response)
+
+    @staticmethod
+    def _error_response(start_response, status, body):
+        payload = body.encode('utf-8')
+        start_response(status, [
+            ('Content-Type', 'application/json'),
+            ('Content-Length', str(len(payload))),
+        ])
+        return [payload]
 
 
 def _bf_get_client_ip():

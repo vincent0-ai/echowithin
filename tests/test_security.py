@@ -303,3 +303,84 @@ def test_mask_email():
     assert mask_email("invalid-email") == "***"
 
 
+class TestGzipRequestMiddleware:
+    """Tests for GzipRequestWSGIMiddleware request body decompression."""
+
+    def test_gzip_json_login_decompressed(self, https_client, app):
+        """Gzipped JSON request body is decompressed so Flask parses JSON fields."""
+        import gzip
+        import json
+        from unittest.mock import patch
+        import main as m
+
+        payload = gzip.compress(json.dumps({
+            "username": "gzip_probe_user",
+            "password": "wrong_password",
+        }).encode("utf-8"))
+
+        captured_queries = []
+        orig_find_one = m.users_conf.find_one
+
+        def spy_find_one(query, *args, **kwargs):
+            captured_queries.append(query)
+            return None
+
+        with patch.object(m.users_conf, "find_one", side_effect=spy_find_one):
+            resp = https_client.post(
+                "/api/v1/login",
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "Content-Encoding": "gzip",
+                },
+            )
+
+        assert resp.status_code == 401
+        assert captured_queries, "Expected api_login to query users_conf"
+        assert {"username": "gzip_probe_user"} in captured_queries[0]["$or"]
+
+    def test_invalid_gzip_returns_400(self, https_client):
+        """Corrupt gzip payload with Content-Encoding: gzip returns 400."""
+        resp = https_client.post(
+            "/api/v1/login",
+            data=b"not-valid-gzip-bytes",
+            headers={
+                "Content-Type": "application/json",
+                "Content-Encoding": "gzip",
+            },
+        )
+        assert resp.status_code == 400
+        assert b"Invalid gzip request body" in resp.data
+
+    def test_oversized_gzip_returns_413(self):
+        """Decompressed payload exceeding max_decompressed_bytes returns 413."""
+        import gzip
+        import io
+        from security import GzipRequestWSGIMiddleware
+
+        called = False
+
+        def dummy_app(environ, start_response):
+            nonlocal called
+            called = True
+            start_response("200 OK", [("Content-Type", "text/plain")])
+            return [b"ok"]
+
+        mw = GzipRequestWSGIMiddleware(dummy_app, max_decompressed_bytes=64)
+        compressed = gzip.compress(b"A" * 200)
+        environ = {
+            "HTTP_CONTENT_ENCODING": "gzip",
+            "CONTENT_LENGTH": str(len(compressed)),
+            "wsgi.input": io.BytesIO(compressed),
+        }
+        status_holder = []
+
+        def start_response(status, headers):
+            status_holder.append(status)
+
+        body = b"".join(mw(environ, start_response))
+        assert not called
+        assert status_holder[0].startswith("413")
+        assert b"Request body too large" in body
+
+

@@ -259,7 +259,43 @@
                     <option value="graduation" {{ 'selected' if share.surprise_theme == 'graduation' }}>Graduation Surprise</option>
                     <option value="thankyou" {{ 'selected' if share.surprise_theme == 'thankyou' }}>Thank You</option>
                     <option value="apology" {{ 'selected' if share.surprise_theme == 'apology' }}>Apology</option>
+                    <option value="custom" {{ 'selected' if share.surprise_theme == 'custom' }}>Custom Coded Theme</option>
                 </select>
+            </div>
+
+            <div id="custom-theme-editor" style="display: {{ 'block' if share.surprise_theme == 'custom' else 'none' }}; margin-top: 0.75rem;">
+                <div class="form-group">
+                    <label for="custom-theme-mode">Display Layout</label>
+                    <select name="custom_theme_mode" id="custom-theme-mode" class="form-select">
+                        <option value="immersive" {{ 'selected' if custom_theme_mode == 'immersive' }}>Full Interactive Site (with Note tab)</option>
+                        <option value="card" {{ 'selected' if custom_theme_mode == 'card' }}>Embedded Above Note</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.35rem;">
+                        <label for="custom-theme-html" style="margin:0;">Theme Source Code (HTML / CSS / JS)</label>
+                        <div id="custom-theme-templates" style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                            <button type="button" data-template="birthday" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Birthday</button>
+                            <button type="button" data-template="multipage" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Multi-Page</button>
+                            <button type="button" data-template="blank" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;border-radius:4px;cursor:pointer;">Blank</button>
+                        </div>
+                    </div>
+                    <textarea name="custom_theme_html" id="custom-theme-html" rows="12" maxlength="{{ max_custom_theme_chars or 100000 }}"
+                        placeholder="Paste HTML, CSS, and JS for your custom coded theme..."
+                        style="width:100%;padding:0.65rem;border:1px solid #ddd;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.78rem;line-height:1.45;box-sizing:border-box;resize:vertical;">{{ custom_theme_html }}</textarea>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.3rem;">
+                        <span id="custom-theme-char-count" style="font-size:0.72rem;color:#6f6f6f;">0 / 100,000</span>
+                        <button type="button" id="custom-theme-preview-btn"
+                            style="font-size:0.76rem;padding:0.3rem 0.7rem;border:1px solid #3e2217;background:#fff;color:#3e2217;border-radius:6px;cursor:pointer;font-weight:600;">Preview Site</button>
+                    </div>
+                    <div id="custom-theme-error" role="alert" style="display:none;color:#b91c1c;font-size:0.76rem;margin-top:0.25rem;"></div>
+                </div>
+
+                <div id="custom-theme-preview-wrap" style="display:none;margin-top:0.5rem;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#1e1e26;">
+                    <iframe id="custom-theme-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer"
+                        title="Custom theme preview" style="width:100%;height:340px;border:none;display:block;"></iframe>
+                </div>
             </div>
 
             <div id="surprise-options" style="display: {{ 'block' if share.surprise_theme and share.surprise_theme != 'none' else 'none' }};">
@@ -354,13 +390,35 @@
     </form>
 </div>
 
+<script src="{{ url_for('static', filename='custom_theme_editor.js') }}"></script>
 <script>
-    // Toggle surprise options visibility
+    // Toggle surprise options & custom coded theme editor visibility
     const themeSelect = document.getElementById('surprise-theme');
     const surpriseOptions = document.getElementById('surprise-options');
-    if (themeSelect && surpriseOptions) {
-        themeSelect.addEventListener('change', () => {
-            surpriseOptions.style.display = themeSelect.value === 'none' ? 'none' : 'block';
+    const customThemeEditor = document.getElementById('custom-theme-editor');
+    if (themeSelect) {
+        const syncThemeVisibility = () => {
+            const val = themeSelect.value;
+            if (surpriseOptions) {
+                surpriseOptions.style.display = (val === 'none' || val === 'custom') ? 'none' : 'block';
+            }
+            if (customThemeEditor) {
+                customThemeEditor.style.display = val === 'custom' ? 'block' : 'none';
+            }
+        };
+        themeSelect.addEventListener('change', syncThemeVisibility);
+        syncThemeVisibility();
+    }
+
+    if (window.initCustomThemeEditor) {
+        window.initCustomThemeEditor({
+            textareaId: 'custom-theme-html',
+            charCountId: 'custom-theme-char-count',
+            templateContainerId: 'custom-theme-templates',
+            previewBtnId: 'custom-theme-preview-btn',
+            previewWrapId: 'custom-theme-preview-wrap',
+            previewFrameId: 'custom-theme-preview-frame',
+            maxChars: {{ max_custom_theme_chars or 100000 }}
         });
     }
 
@@ -432,6 +490,18 @@
 
         form.addEventListener('submit', function (e) {
             e.preventDefault();
+
+            const customErr = document.getElementById('custom-theme-error');
+            const customHtmlEl = document.getElementById('custom-theme-html');
+            if (customErr) customErr.style.display = 'none';
+            if (themeSelect && themeSelect.value === 'custom' && customHtmlEl && !customHtmlEl.value.trim()) {
+                if (customErr) {
+                    customErr.textContent = 'Enter HTML/CSS/JS code or choose a starter template.';
+                    customErr.style.display = 'block';
+                }
+                customHtmlEl.focus();
+                return;
+            }
 
             // Disable button and show progress
             saveBtn.disabled = true;

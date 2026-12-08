@@ -895,7 +895,7 @@ def create_personal_post():
         raw_tags = [t.strip() for t in request.form.get('tags', '').split(',') if t.strip()][:10]
         encrypted_reference = m.encrypt_note(raw_reference, user_id=current_user.id) if raw_reference else ''
         encrypted_tags = [m.encrypt_note(t, user_id=current_user.id) for t in raw_tags if t] if raw_tags else []
-        result = m.personal_posts_conf.insert_one({
+        note_doc = {
             'user_id': ObjectId(current_user.id),
             'content_owner_id': ObjectId(current_user.id),
             'content': encrypted_content,
@@ -905,7 +905,17 @@ def create_personal_post():
             'tags': encrypted_tags,
             'created_at': datetime.datetime.now(datetime.timezone.utc),
             'encryption_version': 3
-        })
+        }
+        if request.form.get('custom_theme_enabled') == 'true':
+            from blueprints.sharing import prepare_custom_theme_fields
+            custom_fields = prepare_custom_theme_fields(
+                m, current_user.id,
+                request.form.get('custom_theme_html', ''),
+                request.form.get('custom_theme_mode', 'immersive')
+            )
+            if custom_fields:
+                note_doc.update(custom_fields)
+        result = m.personal_posts_conf.insert_one(note_doc)
         # Index decrypted content to Typesense for search
         m.index_note_to_typesense(str(result.inserted_id), decrypted_content=content)
         flash('Personal note added securely.', 'success')
@@ -944,7 +954,7 @@ def create_personal_post_json():
     raw_tags = [t.strip() for t in data.get('tags', '').split(',') if t.strip()] if isinstance(data.get('tags'), str) else (data.get('tags') or [])
     encrypted_reference = m.encrypt_note(raw_reference, user_id=current_user.id) if raw_reference else ''
     encrypted_tags = [m.encrypt_note(t, user_id=current_user.id) for t in raw_tags if t] if raw_tags else []
-    result = m.personal_posts_conf.insert_one({
+    note_doc = {
         'user_id': ObjectId(current_user.id),
         'content_owner_id': ObjectId(current_user.id),
         'content': encrypted_content,
@@ -954,7 +964,17 @@ def create_personal_post_json():
         'tags': encrypted_tags,
         'created_at': datetime.datetime.now(datetime.timezone.utc),
         'encryption_version': 3
-    })
+    }
+    if data.get('custom_theme_html'):
+        from blueprints.sharing import prepare_custom_theme_fields
+        custom_fields = prepare_custom_theme_fields(
+            m, current_user.id,
+            data.get('custom_theme_html', ''),
+            data.get('custom_theme_mode', 'immersive')
+        )
+        if custom_fields:
+            note_doc.update(custom_fields)
+    result = m.personal_posts_conf.insert_one(note_doc)
     # Index decrypted content to Typesense for search
     m.index_note_to_typesense(str(result.inserted_id), decrypted_content=content)
     return jsonify({'success': True, 'id': str(result.inserted_id)})

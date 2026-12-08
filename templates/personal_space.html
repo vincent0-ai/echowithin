@@ -172,6 +172,38 @@
                         <input type="text" name="tags" id="note-tags" placeholder="e.g. Bible Study, Personal"
                             style="width: 100%; padding: 0.4rem; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem;">
                     </div>
+                    <div style="flex-basis: 100%; margin-top: 0.25rem; padding-top: 0.5rem; border-top: 1px solid #eee;">
+                        <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.78rem; font-weight: 600; color: #3e2217; cursor: pointer;">
+                            <input type="checkbox" name="custom_theme_enabled" value="true" id="create-custom-theme-toggle">
+                            Attach custom coded theme (HTML / CSS / JS)
+                        </label>
+                        <div id="create-custom-theme-panel" style="display: none; margin-top: 0.6rem;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:0.4rem;">
+                                <select name="custom_theme_mode" id="create-custom-theme-mode"
+                                    style="padding:0.35rem 0.5rem;border:1px solid #ddd;border-radius:6px;font-size:0.78rem;background:#fff;">
+                                    <option value="immersive">Full Interactive Site (with Note tab)</option>
+                                    <option value="card">Embedded Above Note</option>
+                                </select>
+                                <div id="create-custom-theme-templates" style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                                    <button type="button" data-template="birthday" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Birthday</button>
+                                    <button type="button" data-template="multipage" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Multi-Page</button>
+                                    <button type="button" data-template="blank" style="font-size:0.72rem;padding:0.2rem 0.5rem;border:1px solid #d7c7b8;background:#fff;color:#3e2217;border-radius:4px;cursor:pointer;">Blank</button>
+                                </div>
+                            </div>
+                            <textarea name="custom_theme_html" id="create-custom-theme-html" rows="8" maxlength="100000"
+                                placeholder="Paste HTML, CSS, and JS for your custom coded theme..."
+                                style="width:100%;padding:0.55rem;border:1px solid #ddd;border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.76rem;line-height:1.45;box-sizing:border-box;resize:vertical;background:#fff;"></textarea>
+                            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:0.3rem;">
+                                <span id="create-custom-theme-count" style="font-size:0.72rem;color:#6f6f6f;">0 / 100,000</span>
+                                <button type="button" id="create-custom-theme-preview-btn"
+                                    style="font-size:0.74rem;padding:0.25rem 0.65rem;border:1px solid #3e2217;background:#fff;color:#3e2217;border-radius:6px;cursor:pointer;font-weight:600;">Preview Site</button>
+                            </div>
+                            <div id="create-custom-theme-preview-wrap" style="display:none;margin-top:0.5rem;border:1px solid #ddd;border-radius:8px;overflow:hidden;background:#1e1e26;">
+                                <iframe id="create-custom-theme-preview-frame" sandbox="allow-scripts" referrerpolicy="no-referrer"
+                                    title="Custom theme preview" style="width:100%;height:300px;border:none;display:block;"></iframe>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div class="create-note-footer" style="margin-top: 0.5rem;">
                     <span class="char-count" style="font-size: 0.75rem;"><span id="char-count">0</span>/{{
@@ -5451,5 +5483,28 @@
         const modal = document.getElementById('guest-share-guard-modal');
         if (modal) modal.style.display = 'none';
     };
+</script>
+<script src="{{ url_for('static', filename='custom_theme_editor.js') }}"></script>
+<script>
+    (function () {
+        const toggle = document.getElementById('create-custom-theme-toggle');
+        const panel = document.getElementById('create-custom-theme-panel');
+        if (toggle && panel) {
+            toggle.addEventListener('change', function () {
+                panel.style.display = toggle.checked ? 'block' : 'none';
+            });
+        }
+        if (window.initCustomThemeEditor) {
+            window.initCustomThemeEditor({
+                textareaId: 'create-custom-theme-html',
+                charCountId: 'create-custom-theme-count',
+                templateContainerId: 'create-custom-theme-templates',
+                previewBtnId: 'create-custom-theme-preview-btn',
+                previewWrapId: 'create-custom-theme-preview-wrap',
+                previewFrameId: 'create-custom-theme-preview-frame',
+                maxChars: 100000
+            });
+        }
+    })();
 </script>
 {% endblock %}

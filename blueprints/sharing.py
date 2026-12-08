@@ -1,7 +1,7 @@
-from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, session, current_app, abort, make_response
+from flask import Blueprint, request, jsonify, render_template, redirect, url_for, flash, session, current_app, abort, make_response, g
 from flask_login import login_required, current_user
 from bson.objectid import ObjectId
-import datetime, hashlib, secrets, os, json
+import datetime, hashlib, secrets, os, json, html, re
 from security import limits, get_client_ip, brute_force_check, brute_force_record_failure, brute_force_clear, _bf_get_client_ip
 
 bp = Blueprint('sharing', __name__, template_folder='templates')
@@ -14,6 +14,66 @@ _BOT_USER_AGENTS = (
     'linkedinbot', 'vkshare', 'skypeuripreview', 'curl', 'wget',
     'python-requests', 'aiohttp', 'httpx'
 )
+
+
+MAX_CUSTOM_THEME_CHARS = 100_000
+
+CUSTOM_THEME_CSP = (
+    "sandbox allow-scripts allow-forms; "
+    "default-src 'none'; "
+    "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+    "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+    "img-src data: blob: https:; "
+    "font-src data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; "
+    "media-src blob: data: https:; "
+    "frame-ancestors 'self';"
+)
+
+
+def prepare_custom_theme_fields(m, user_id, raw_html, raw_mode='immersive'):
+    """Validate, normalize, and encrypt custom coded theme fields."""
+    code = (raw_html or '').strip()
+    if not code:
+        return {}
+    code = code[:MAX_CUSTOM_THEME_CHARS]
+    mode = raw_mode if raw_mode in ('immersive', 'card') else 'immersive'
+    return {
+        'custom_theme_html': m.encrypt_note(code, user_id=str(user_id)),
+        'custom_theme_mode': mode,
+        'surprise_theme': 'custom',
+    }
+
+
+def build_sandboxed_theme_document(raw_html, note_context=None):
+    """Wrap or augment user-provided HTML/CSS/JS for sandboxed iframe rendering."""
+    ctx = note_context or {'content': '', 'reference': '', 'tags': []}
+    safe_json = json.dumps(ctx).replace('</', '<\\/')
+    context_script = f'<script>window.ECHOWITHIN_NOTE = {safe_json};</script>'
+
+    rendered = (raw_html or '').replace('{{NOTE_CONTENT}}', html.escape(ctx.get('content', '')))
+    rendered = rendered.replace('{{NOTE_REFERENCE}}', html.escape(ctx.get('reference', '')))
+
+    lower = rendered.lower()
+    if '<html' in lower or '<!doctype' in lower:
+        head_match = re.search(r'<head[^>]*>', rendered, flags=re.IGNORECASE)
+        if head_match:
+            idx = head_match.end()
+            return rendered[:idx] + '\n' + context_script + '\n' + rendered[idx:]
+        return context_script + '\n' + rendered
+
+    return (
+        '<!DOCTYPE html>\n'
+        '<html lang="en">\n'
+        '<head>\n'
+        '<meta charset="utf-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">\n'
+        f'{context_script}\n'
+        '</head>\n'
+        '<body>\n'
+        f'{rendered}\n'
+        '</body>\n'
+        '</html>'
+    )
 
 
 def _is_bot_user_agent(ua_string):
@@ -133,6 +193,8 @@ def api_create_share(post_id):
         surprise_theme = data.get('surprise_theme', 'none')
         use_typewriter = data.get('use_typewriter', False)
         auto_approve = data.get('auto_approve', False)
+        custom_theme_html_raw = data.get('custom_theme_html', '')
+        custom_theme_mode_raw = data.get('custom_theme_mode', 'immersive')
     else:
         permissions = request.form.get('permissions', 'view')
         expires_in = request.form.get('expires_in')
@@ -140,6 +202,19 @@ def api_create_share(post_id):
         surprise_theme = request.form.get('surprise_theme', 'none')
         use_typewriter = request.form.get('use_typewriter') == 'true'
         auto_approve = request.form.get('auto_approve') == 'true'
+        custom_theme_html_raw = request.form.get('custom_theme_html', '')
+        custom_theme_mode_raw = request.form.get('custom_theme_mode', 'immersive')
+
+    custom_fields = prepare_custom_theme_fields(m, current_user.id, custom_theme_html_raw, custom_theme_mode_raw)
+    if custom_fields and surprise_theme in ('none', 'custom'):
+        surprise_theme = 'custom'
+    elif surprise_theme == 'none' and note.get('custom_theme_html'):
+        # Inherit custom coded theme created with the note
+        surprise_theme = 'custom'
+        custom_fields = {
+            'custom_theme_html': note.get('custom_theme_html'),
+            'custom_theme_mode': note.get('custom_theme_mode', 'immersive'),
+        }
 
     if permissions not in ['view', 'edit']:
         permissions = 'view'
@@ -176,7 +251,7 @@ def api_create_share(post_id):
     if auto_approve and not m.is_premium(user_doc):
         auto_approve = False
 
-    m.note_shares_conf.insert_one({
+    share_doc = {
         'share_id': share_id,
         'note_id': obj_id,
         'owner_id': ObjectId(current_user.id),
@@ -194,7 +269,11 @@ def api_create_share(post_id):
         'use_typewriter': use_typewriter,
         'auto_approve': auto_approve,
         'unlock_date': None
-    })
+    }
+    if custom_fields.get('custom_theme_html'):
+        share_doc['custom_theme_html'] = custom_fields['custom_theme_html']
+        share_doc['custom_theme_mode'] = custom_fields.get('custom_theme_mode', 'immersive')
+    m.note_shares_conf.insert_one(share_doc)
 
     share_url = url_for('sharing.view_shared_note', share_id=share_id, _external=True)
     return jsonify({
@@ -811,6 +890,11 @@ def view_shared_note(share_id):
     shared_reference = note.get('reference', '')
     shared_tags = note.get('tags', [])
 
+    has_custom_theme = bool(surprise_theme == 'custom' and (share.get('custom_theme_html') or note.get('custom_theme_html')))
+    custom_theme_mode = share.get('custom_theme_mode') or note.get('custom_theme_mode') or 'immersive'
+    if custom_theme_mode not in ('immersive', 'card'):
+        custom_theme_mode = 'immersive'
+
     return render_template('shared_note.html', 
                            share_id=share_id, 
                            content=content, 
@@ -822,6 +906,8 @@ def view_shared_note(share_id):
                            already_saved=already_saved,
                            has_pending_proposal=has_pending_proposal,
                            surprise_theme=surprise_theme,
+                           has_custom_theme=has_custom_theme,
+                           custom_theme_mode=custom_theme_mode,
                            reference=shared_reference,
                            tags=shared_tags,
                            is_valentine=(surprise_theme != 'none'),
@@ -833,6 +919,65 @@ def view_shared_note(share_id):
                            owner_max_chars=owner_max_chars,
                            note_attachments=note_attachments_list,
                            can_upload_media=can_upload_media)
+
+
+@bp.route('/share/note/<share_id>/theme_view', methods=['GET'])
+@limits(calls=60, period=60)
+def view_shared_note_theme(share_id):
+    """Serve a shared note's custom coded HTML/CSS/JS theme inside a strict sandbox."""
+    import main as m
+    share = m.note_shares_conf.find_one({'share_id': share_id})
+    if not share or share.get('deactivated'):
+        abort(404)
+
+    if share.get('expires_at'):
+        expires_at = share['expires_at']
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=datetime.timezone.utc)
+        if datetime.datetime.now(datetime.timezone.utc) > expires_at:
+            abort(410)
+
+    if share.get('access_code_hash') and not session.get(f'unlocked_{share_id}'):
+        abort(403)
+
+    is_owner = current_user.is_authenticated and str(current_user.id) == str(share.get('owner_id', ''))
+    unlock_date = share.get('unlock_date')
+    if unlock_date:
+        if unlock_date.tzinfo is None:
+            unlock_date = unlock_date.replace(tzinfo=datetime.timezone.utc)
+        if datetime.datetime.now(datetime.timezone.utc) < unlock_date and not is_owner:
+            abort(403)
+
+    note = m.personal_posts_conf.find_one({'_id': share['note_id']})
+    if not note:
+        abort(404)
+
+    note_owner_id = str(share.get('owner_id', note.get('user_id', '')))
+    encrypted_theme = share.get('custom_theme_html') or note.get('custom_theme_html')
+    if not encrypted_theme:
+        abort(404)
+
+    raw_html = m.decrypt_note(encrypted_theme, user_id=note_owner_id) or ''
+    if not raw_html.strip():
+        abort(404)
+
+    content = m._decrypt_note_record(note, share) or ''
+    m._decrypt_note_metadata(note, share)
+    note_context = {
+        'content': content,
+        'reference': note.get('reference', '') or '',
+        'tags': note.get('tags', []) or [],
+    }
+    doc = build_sandboxed_theme_document(raw_html, note_context=note_context)
+
+    g.custom_csp_applied = True
+    resp = make_response(doc, 200)
+    resp.headers['Content-Type'] = 'text/html; charset=utf-8'
+    resp.headers['Content-Security-Policy'] = CUSTOM_THEME_CSP
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Referrer-Policy'] = 'no-referrer'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 # --- Note Attachment APIs (images & voice notes on collaborative notes) ---
@@ -1535,6 +1680,20 @@ def share_settings_page(share_id):
     user_doc = m.users_conf.find_one({'_id': ObjectId(current_user.id)})
     user_is_premium = m.is_premium(user_doc)
 
+    # Decrypt custom coded theme if present (on share or inherited from note)
+    custom_theme_html = ''
+    encrypted_custom = share.get('custom_theme_html')
+    if not encrypted_custom and share.get('note_id'):
+        parent_note = m.personal_posts_conf.find_one({'_id': share['note_id']}, {'custom_theme_html': 1, 'custom_theme_mode': 1})
+        if parent_note:
+            encrypted_custom = parent_note.get('custom_theme_html')
+    if encrypted_custom:
+        custom_theme_html = m.decrypt_note(encrypted_custom, user_id=current_user.id) or ''
+
+    custom_theme_mode = share.get('custom_theme_mode', 'immersive')
+    if custom_theme_mode not in ('immersive', 'card'):
+        custom_theme_mode = 'immersive'
+
     return render_template('share_settings.html',
                            share=share,
                            share_url=share_url,
@@ -1542,7 +1701,10 @@ def share_settings_page(share_id):
                            valentine_audio=valentine_audio,
                            valentine_document=valentine_document,
                            unlock_date_str=unlock_date_str,
-                           user_is_premium=user_is_premium)
+                           user_is_premium=user_is_premium,
+                           custom_theme_html=custom_theme_html,
+                           custom_theme_mode=custom_theme_mode,
+                           max_custom_theme_chars=MAX_CUSTOM_THEME_CHARS)
 
 
 @bp.route('/api/share/<share_id>/settings', methods=['POST'])
@@ -1580,6 +1742,17 @@ def api_update_share_settings(share_id):
                 flash(f'Surprise note limit ({max_surprise}) reached. Upgrade to Premium for unlimited.', 'warning')
                 return redirect(url_for('sharing.share_settings_page', share_id=share_id))
     update_fields['surprise_theme'] = surprise_theme
+
+    # Custom coded theme source & display mode
+    if surprise_theme == 'custom':
+        raw_custom_html = request.form.get('custom_theme_html', '')
+        raw_custom_mode = request.form.get('custom_theme_mode', 'immersive')
+        custom_fields = prepare_custom_theme_fields(m, current_user.id, raw_custom_html, raw_custom_mode)
+        if not custom_fields.get('custom_theme_html'):
+            flash('Paste or write your custom theme code before saving.', 'warning')
+            return jsonify({'error': 'Custom theme code cannot be empty.'}), 400
+        update_fields['custom_theme_html'] = custom_fields['custom_theme_html']
+        update_fields['custom_theme_mode'] = custom_fields['custom_theme_mode']
 
     # Typewriter
     update_fields['use_typewriter'] = request.form.get('use_typewriter') == 'true'

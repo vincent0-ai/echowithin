@@ -29,8 +29,8 @@
     </aside>
     {% endif %}
     <div
-        class="shared-note-container {% if surprise_theme != 'none' %}surprise-note theme-{{ surprise_theme }}{% endif %}">
-        {% if surprise_theme != 'none' %}
+        class="shared-note-container {% if has_custom_theme %}custom-theme-container{% elif surprise_theme != 'none' %}surprise-note theme-{{ surprise_theme }}{% endif %}">
+        {% if surprise_theme != 'none' and not has_custom_theme %}
         <div class="animation-container" id="surprise-animation-container"></div>
         {% if valentine_audio %}
         <audio id="valentine-audio" loop autoplay preload="auto">
@@ -107,7 +107,48 @@
         })();
         </script>
         {% else %}
-        {% if surprise_theme != 'none' %}
+        {% if has_custom_theme %}
+        <div id="custom-theme-shell" class="custom-theme-shell" data-mode="{{ custom_theme_mode }}">
+            <div class="custom-theme-bar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;padding:0.6rem 0.85rem;background:#fff;border:1px solid #e5e5e5;border-radius:10px;margin-bottom:0.75rem;">
+                <div style="display:flex;gap:0.4rem;align-items:center;">
+                    {% if custom_theme_mode == 'immersive' %}
+                    <button type="button" id="ct-tab-site" class="ct-tab-btn active"
+                        style="padding:0.35rem 0.8rem;border-radius:6px;border:1px solid #3e2217;background:#3e2217;color:#fff;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                        <i class="fas fa-globe" aria-hidden="true"></i> Coded Site
+                    </button>
+                    <button type="button" id="ct-tab-note" class="ct-tab-btn"
+                        style="padding:0.35rem 0.8rem;border-radius:6px;border:1px solid #d7c7b8;background:#faf5f0;color:#3e2217;font-size:0.82rem;font-weight:600;cursor:pointer;">
+                        <i class="fas fa-file-alt" aria-hidden="true"></i> Note &amp; Discussion
+                    </button>
+                    {% else %}
+                    <span style="font-size:0.82rem;font-weight:600;color:#3e2217;">
+                        <i class="fas fa-code" aria-hidden="true"></i> Custom Coded Site
+                    </span>
+                    {% endif %}
+                </div>
+                <div style="display:flex;gap:0.4rem;align-items:center;">
+                    <button type="button" id="ct-fullscreen-btn"
+                        style="padding:0.35rem 0.7rem;border-radius:6px;border:1px solid #d7c7b8;background:#fff;color:#3e2217;font-size:0.78rem;font-weight:600;cursor:pointer;">
+                        <i class="fas fa-expand" aria-hidden="true"></i> Fullscreen
+                    </button>
+                    <a href="{{ url_for('sharing.view_shared_note_theme', share_id=share_id) }}" target="_blank" rel="noopener noreferrer"
+                        style="padding:0.35rem 0.7rem;border-radius:6px;border:1px solid #d7c7b8;background:#fff;color:#3e2217;font-size:0.78rem;font-weight:600;text-decoration:none;">
+                        <i class="fas fa-external-link-alt" aria-hidden="true"></i> Open Tab
+                    </a>
+                </div>
+            </div>
+            <div id="custom-theme-viewport" style="border:1px solid #e5e5e5;border-radius:10px;overflow:hidden;background:#1e1e26;margin-bottom:1rem;">
+                <iframe id="custom-theme-frame"
+                    src="{{ url_for('sharing.view_shared_note_theme', share_id=share_id) }}"
+                    sandbox="allow-scripts allow-forms"
+                    referrerpolicy="no-referrer"
+                    title="Custom coded note site"
+                    style="width:100%;height:{{ '72vh' if custom_theme_mode == 'immersive' else '460px' }};min-height:380px;border:none;display:block;"></iframe>
+            </div>
+        </div>
+        <div id="custom-theme-note-panel" style="{% if custom_theme_mode == 'immersive' %}display:none;{% endif %}">
+        {% endif %}
+        {% if surprise_theme != 'none' and not has_custom_theme %}
         <div id="valentine-reveal" class="valentine-envelope">
             <div class="valentine-badge">
                 {% if surprise_theme == 'birthday' %}<i class="fas fa-birthday-cake"></i> Birthday Surprise
@@ -578,10 +619,13 @@
                 <img id="lightbox-img" src="" alt="Attachment preview">
             </div>
         </div>
+        {% if has_custom_theme %}
+        </div>
+        {% endif %}
 
         <!-- Discussion Section -->
         {% if share_id != 'local' %}
-        <div class="discussion-section{% if surprise_theme != 'none' %} surprise-discussion-hidden{% endif %}">
+        <div id="shared-discussion-section" class="discussion-section{% if surprise_theme != 'none' and not (has_custom_theme and custom_theme_mode == 'card') %} surprise-discussion-hidden{% endif %}">
             <h3 class="discussion-title">
                 Discussion
                 <span id="comment-count" class="comment-count"></span>
@@ -4283,6 +4327,70 @@
 
     // Surprise logic
     const surpriseTheme = '{{ surprise_theme }}';
+
+    // Custom coded theme switcher & fullscreen
+    (function () {
+        const shell = document.getElementById('custom-theme-shell');
+        if (!shell) return;
+        const viewport = document.getElementById('custom-theme-viewport');
+        const frame = document.getElementById('custom-theme-frame');
+        const notePanel = document.getElementById('custom-theme-note-panel');
+        const discussion = document.getElementById('shared-discussion-section');
+        const tabSite = document.getElementById('ct-tab-site');
+        const tabNote = document.getElementById('ct-tab-note');
+        const fsBtn = document.getElementById('ct-fullscreen-btn');
+
+        function setTab(mode) {
+            if (!tabSite || !tabNote || !viewport || !notePanel) return;
+            const showSite = mode === 'site';
+            viewport.style.display = showSite ? 'block' : 'none';
+            notePanel.style.display = showSite ? 'none' : 'block';
+            if (discussion) {
+                discussion.classList.toggle('surprise-discussion-hidden', showSite);
+            }
+            tabSite.style.background = showSite ? '#3e2217' : '#faf5f0';
+            tabSite.style.color = showSite ? '#fff' : '#3e2217';
+            tabNote.style.background = showSite ? '#faf5f0' : '#3e2217';
+            tabNote.style.color = showSite ? '#3e2217' : '#fff';
+        }
+
+        if (tabSite) tabSite.addEventListener('click', () => setTab('site'));
+        if (tabNote) tabNote.addEventListener('click', () => setTab('note'));
+
+        if (fsBtn && viewport && frame) {
+            let isFs = false;
+            const origHeight = frame.style.height;
+            fsBtn.addEventListener('click', () => {
+                isFs = !isFs;
+                if (isFs) {
+                    viewport.style.position = 'fixed';
+                    viewport.style.inset = '0';
+                    viewport.style.zIndex = '10500';
+                    viewport.style.borderRadius = '0';
+                    viewport.style.margin = '0';
+                    frame.style.height = '100vh';
+                    fsBtn.innerHTML = '<i class="fas fa-compress" aria-hidden="true"></i> Exit Fullscreen';
+                    // Keep exit button accessible in fullscreen
+                    fsBtn.style.position = 'fixed';
+                    fsBtn.style.top = '12px';
+                    fsBtn.style.right = '12px';
+                    fsBtn.style.zIndex = '10501';
+                } else {
+                    viewport.style.position = '';
+                    viewport.style.inset = '';
+                    viewport.style.zIndex = '';
+                    viewport.style.borderRadius = '10px';
+                    viewport.style.margin = '0 0 1rem 0';
+                    frame.style.height = origHeight;
+                    fsBtn.innerHTML = '<i class="fas fa-expand" aria-hidden="true"></i> Fullscreen';
+                    fsBtn.style.position = '';
+                    fsBtn.style.top = '';
+                    fsBtn.style.right = '';
+                    fsBtn.style.zIndex = '';
+                }
+            });
+        }
+    })();
     const useTypewriter = {{ 'true' if use_typewriter else 'false' }};
     const revealBtn = document.getElementById('valentine-reveal');
     const vContent = document.getElementById('valentine-content');

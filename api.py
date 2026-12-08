@@ -479,6 +479,15 @@ def api_create_note():
     color_tag = data.get('color_tag')
     if color_tag and color_tag != 'default':
         insert_doc['color_tag'] = color_tag
+    if data.get('custom_theme_html'):
+        from blueprints.sharing import prepare_custom_theme_fields
+        custom_fields = prepare_custom_theme_fields(
+            m, current_user.id,
+            data.get('custom_theme_html', ''),
+            data.get('custom_theme_mode', 'immersive')
+        )
+        if custom_fields:
+            insert_doc.update(custom_fields)
 
     result = m.personal_posts_conf.insert_one(insert_doc)
     
@@ -1055,7 +1064,20 @@ def api_create_note_share(post_id):
     if auto_approve and not m.is_premium(user_doc):
         auto_approve = False  # silently downgrade
 
-    m.note_shares_conf.insert_one({
+    from blueprints.sharing import prepare_custom_theme_fields
+    custom_theme_html_raw = (data.get('custom_theme_html', '') if request.is_json else request.form.get('custom_theme_html', ''))
+    custom_theme_mode_raw = (data.get('custom_theme_mode', 'immersive') if request.is_json else request.form.get('custom_theme_mode', 'immersive'))
+    custom_fields = prepare_custom_theme_fields(m, current_user.id, custom_theme_html_raw, custom_theme_mode_raw)
+    if custom_fields and surprise_theme in ('none', 'custom'):
+        surprise_theme = 'custom'
+    elif surprise_theme == 'none' and note.get('custom_theme_html'):
+        surprise_theme = 'custom'
+        custom_fields = {
+            'custom_theme_html': note.get('custom_theme_html'),
+            'custom_theme_mode': note.get('custom_theme_mode', 'immersive'),
+        }
+
+    share_doc = {
         'share_id': share_id,
         'note_id': obj_id,
         'owner_id': ObjectId(current_user.id),
@@ -1079,7 +1101,11 @@ def api_create_note_share(post_id):
         'access_code_hash': access_code_hash,
         'expires_at': expires_at,
         'created_at': now
-    })
+    }
+    if custom_fields.get('custom_theme_html'):
+        share_doc['custom_theme_html'] = custom_fields['custom_theme_html']
+        share_doc['custom_theme_mode'] = custom_fields.get('custom_theme_mode', 'immersive')
+    m.note_shares_conf.insert_one(share_doc)
 
     return jsonify({
         'success': True,

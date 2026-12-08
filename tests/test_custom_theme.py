@@ -1,0 +1,247 @@
+"""Tests for custom coded note themes:
+- Note creation with custom coded theme (encrypted at rest)
+- Share creation inheriting custom coded theme
+- Share settings update & empty-code validation
+- Sandboxed shared note iframe rendering & strict CSP on /theme_view
+- Access code, expiration, and time capsule enforcement on /theme_view
+"""
+
+import datetime
+from bson.objectid import ObjectId
+from unittest.mock import MagicMock
+
+from blueprints.sharing import (
+    MAX_CUSTOM_THEME_CHARS,
+    build_sandboxed_theme_document,
+    prepare_custom_theme_fields,
+)
+
+
+def test_build_sandboxed_theme_document_snippet_and_full_html():
+    """Both raw snippets and full HTML documents receive safe note context."""
+    snippet = '<div id="x">{{NOTE_CONTENT}}</div><script>console.log(1)</script>'
+    doc = build_sandboxed_theme_document(
+        snippet,
+        {'content': '<script>alert(1)</script>', 'reference': 'Ref 1', 'tags': ['a']},
+    )
+    assert '<!DOCTYPE html>' in doc
+    assert '&lt;script&gt;alert(1)&lt;/script&gt;' in doc
+    assert 'window.ECHOWITHIN_NOTE =' in doc
+    # Ensure </script> inside JSON is escaped so it cannot break out of script tag
+    assert '<\\/script>' in doc
+
+    full_html = '<!DOCTYPE html><html><head><title>Hi</title></head><body>Hello</body></html>'
+    full_doc = build_sandboxed_theme_document(full_html, {'content': 'Note', 'reference': '', 'tags': []})
+    assert full_doc.count('<html') == 1
+    assert 'window.ECHOWITHIN_NOTE =' in full_doc
+
+
+def test_prepare_custom_theme_fields_truncates_and_encrypts(monkeypatch):
+    """Custom theme code is truncated to MAX_CUSTOM_THEME_CHARS and encrypted."""
+    import main as m
+
+    uid = '507f1f77bcf86cd799439011'
+    oversized = 'a' * (MAX_CUSTOM_THEME_CHARS + 500)
+    fields = prepare_custom_theme_fields(m, uid, oversized, 'invalid_mode')
+    assert fields['surprise_theme'] == 'custom'
+    assert fields['custom_theme_mode'] == 'immersive'
+    decrypted = m.decrypt_note(fields['custom_theme_html'], user_id=uid)
+    assert len(decrypted) == MAX_CUSTOM_THEME_CHARS
+
+
+def test_create_note_with_custom_theme(auth_client, mock_user, monkeypatch):
+    """Creating a personal note with custom_theme_enabled stores encrypted custom HTML."""
+    import main as m
+
+    inserted = {}
+    mock_posts = MagicMock()
+    mock_posts.count_documents.return_value = 0
+
+    def fake_insert(doc):
+        inserted.update(doc)
+        res = MagicMock()
+        res.inserted_id = ObjectId('507f1f77bcf86cd799439055')
+        return res
+
+    mock_posts.insert_one.side_effect = fake_insert
+    monkeypatch.setattr(m, 'personal_posts_conf', mock_posts)
+    monkeypatch.setattr(m, 'index_note_to_typesense', lambda *a, **kw: None)
+
+    res = auth_client.post('/personal_post/create', data={
+        'content': 'Happy Birthday Stella!',
+        'custom_theme_enabled': 'true',
+        'custom_theme_mode': 'card',
+        'custom_theme_html': '<h1>happy birthday!</h1>',
+    })
+    assert res.status_code in (200, 302)
+    assert inserted['surprise_theme'] == 'custom'
+    assert inserted['custom_theme_mode'] == 'card'
+    assert inserted['custom_theme_html'] != '<h1>happy birthday!</h1>'
+    assert m.decrypt_note(inserted['custom_theme_html'], user_id=str(mock_user['_id'])) == '<h1>happy birthday!</h1>'
+
+
+def test_create_share_inherits_note_custom_theme(auth_client, mock_user, monkeypatch):
+    """Sharing a note that has a custom coded theme inherits it automatically."""
+    import main as m
+
+    note_id = ObjectId('507f1f77bcf86cd799439066')
+    enc_html = m.encrypt_note('<div>Birthday</div>', user_id=str(mock_user['_id']))
+
+    mock_posts = MagicMock()
+    mock_posts.find_one.return_value = {
+        '_id': note_id,
+        'user_id': mock_user['_id'],
+        'surprise_theme': 'custom',
+        'custom_theme_html': enc_html,
+        'custom_theme_mode': 'immersive',
+    }
+    monkeypatch.setattr(m, 'personal_posts_conf', mock_posts)
+
+    inserted_share = {}
+    mock_shares = MagicMock()
+    mock_shares.count_documents.return_value = 0
+    mock_shares.insert_one.side_effect = lambda doc: inserted_share.update(doc)
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+
+    res = auth_client.post(f'/personal_post/share/{note_id}', data={
+        'permissions': 'view',
+        'expires_in': 'never',
+    })
+    assert res.status_code == 200
+    assert inserted_share['surprise_theme'] == 'custom'
+    assert inserted_share['custom_theme_html'] == enc_html
+
+
+def test_update_share_settings_custom_theme_validation(auth_client, mock_user, monkeypatch):
+    """Share settings rejects empty custom theme code and saves valid code encrypted."""
+    import main as m
+
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd799439077'),
+        'share_id': 'share_custom_1',
+        'note_id': ObjectId('507f1f77bcf86cd799439066'),
+        'owner_id': mock_user['_id'],
+        'surprise_theme': 'none',
+    }
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = share_doc
+    mock_shares.count_documents.return_value = 0
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+
+    # Empty custom code -> 400
+    bad = auth_client.post('/api/share/share_custom_1/settings', data={
+        'surprise_theme': 'custom',
+        'custom_theme_html': '   ',
+    })
+    assert bad.status_code == 400
+
+    # Valid custom code -> saved encrypted
+    ok = auth_client.post('/api/share/share_custom_1/settings', data={
+        'surprise_theme': 'custom',
+        'custom_theme_mode': 'immersive',
+        'custom_theme_html': '<style>body{background:#23232e}</style><h1>Hi</h1>',
+    })
+    assert ok.status_code in (200, 302)
+    update_call = mock_shares.update_one.call_args[0][1]['$set']
+    assert update_call['surprise_theme'] == 'custom'
+    assert m.decrypt_note(update_call['custom_theme_html'], user_id=str(mock_user['_id'])) == '<style>body{background:#23232e}</style><h1>Hi</h1>'
+
+
+def test_shared_note_and_theme_view_sandbox_csp(client, monkeypatch):
+    """Shared note embeds sandboxed iframe without allow-same-origin, and theme_view sets strict CSP."""
+    import main as m
+
+    owner_id = ObjectId('507f1f77bcf86cd799439088')
+    note_id = ObjectId('507f1f77bcf86cd799439099')
+    share_id = 'custom_share_abc'
+
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390aa'),
+        'share_id': share_id,
+        'note_id': note_id,
+        'owner_id': owner_id,
+        'permissions': 'view',
+        'surprise_theme': 'custom',
+        'custom_theme_mode': 'immersive',
+        'custom_theme_html': m.encrypt_note('<h1>happy birthday!</h1><p>{{NOTE_CONTENT}}</p>', user_id=str(owner_id)),
+    }
+    note_doc = {
+        '_id': note_id,
+        'user_id': owner_id,
+        'content_owner_id': owner_id,
+        'content': m.encrypt_note('Best wishes Stella', user_id=str(owner_id)),
+        'encrypted': True,
+        'created_at': datetime.datetime.now(datetime.timezone.utc),
+    }
+
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = share_doc
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+
+    mock_posts = MagicMock()
+    mock_posts.find_one.return_value = note_doc
+    monkeypatch.setattr(m, 'personal_posts_conf', mock_posts)
+
+    mock_notifs = MagicMock()
+    monkeypatch.setattr(m, 'unlock_notifications_conf', mock_notifs)
+    mock_attachments = MagicMock()
+    mock_attachments.find.return_value.sort.return_value = []
+    monkeypatch.setattr(m, 'note_attachments_conf', mock_attachments)
+    monkeypatch.setattr(m, '_decrypt_note_record', lambda note, share=None: 'Best wishes Stella')
+
+    # 1. Shared note page embeds sandboxed iframe without allow-same-origin
+    page_res = client.get(f'/share/note/{share_id}')
+    assert page_res.status_code == 200
+    body = page_res.get_data(as_text=True)
+    assert 'id="custom-theme-frame"' in body
+    assert 'sandbox="allow-scripts allow-forms"' in body
+    assert 'allow-same-origin' not in body
+
+    # 2. theme_view serves the coded site with strict sandbox CSP
+    theme_res = client.get(f'/share/note/{share_id}/theme_view')
+    assert theme_res.status_code == 200
+    csp = theme_res.headers.get('Content-Security-Policy', '')
+    assert 'sandbox allow-scripts allow-forms;' in csp
+    assert 'allow-same-origin' not in csp
+    assert theme_res.headers.get('X-Content-Type-Options') == 'nosniff'
+    theme_body = theme_res.get_data(as_text=True)
+    assert '<h1>happy birthday!</h1>' in theme_body
+    assert 'Best wishes Stella' in theme_body
+
+
+def test_theme_view_access_controls(client, monkeypatch):
+    """theme_view enforces access code, expiration, and time capsule lock."""
+    import main as m
+
+    owner_id = ObjectId('507f1f77bcf86cd799439088')
+    note_id = ObjectId('507f1f77bcf86cd799439099')
+    share_id = 'locked_custom_share'
+
+    # Expired share -> 410
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = {
+        'share_id': share_id,
+        'note_id': note_id,
+        'owner_id': owner_id,
+        'expires_at': datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1),
+    }
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+    assert client.get(f'/share/note/{share_id}/theme_view').status_code == 410
+
+    # Access code required -> 403
+    mock_shares.find_one.return_value = {
+        'share_id': share_id,
+        'note_id': note_id,
+        'owner_id': owner_id,
+        'access_code_hash': 'hashed_secret',
+    }
+    assert client.get(f'/share/note/{share_id}/theme_view').status_code == 403
+
+    # Time capsule locked -> 403
+    mock_shares.find_one.return_value = {
+        'share_id': share_id,
+        'note_id': note_id,
+        'owner_id': owner_id,
+        'unlock_date': datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=2),
+    }
+    assert client.get(f'/share/note/{share_id}/theme_view').status_code == 403

@@ -5,37 +5,29 @@
 
 {% block extra_head_css %}
 <style nonce="{{ csp_nonce }}">
-    .home-shell { max-width: 1120px; margin: 0 auto; padding: 2rem 1rem 4rem; }
-    .home-welcome { display:flex; justify-content:space-between; gap:1rem; align-items:end; margin-bottom:1.5rem; }
-    .home-kicker { color:var(--text-secondary); font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; margin:0 0 .35rem; }
-    .home-welcome h1 { margin:0; color:var(--primary-dark-color); font-size:clamp(1.7rem, 3vw, 2.35rem); }
-    .home-welcome p { margin:.45rem 0 0; color:var(--text-secondary); }
-    .home-use-case { display:inline-flex; align-items:center; border:1px solid var(--primary-color); border-radius:999px; padding:.5rem .85rem; background:var(--card-bg); color:var(--primary-dark-color); font-size:.8rem; font-weight:600; text-decoration:none; white-space:nowrap; cursor:pointer; transition:background .15s, color .15s; }
-    .home-use-case:hover, .home-use-case:focus-visible { background:var(--primary-color); color:var(--text-light-color); outline:none; }
-    .home-focus { display:grid; grid-template-columns:minmax(0, 1.4fr) minmax(250px, .8fr); gap:1rem; margin-bottom:1rem; }
-    .home-focus-card, .home-compact-card, .home-quiet-card { background:var(--card-bg); border:1px solid var(--border-color); border-radius:14px; padding:1.15rem; }
-    .home-focus-card { background:var(--surface-bg); }
-    .home-card-label { color:var(--text-secondary); font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; margin:0 0 .45rem; }
-    .home-focus-card h2, .home-compact-card h2 { margin:0; color:var(--primary-dark-color); font-size:1.25rem; }
-    .home-focus-card p, .home-compact-card p { color:var(--text-secondary); line-height:1.5; margin:.5rem 0 1rem; }
-    .home-card-link { color:var(--primary-color); font-weight:700; text-decoration:none; }
-    .home-card-link:hover { text-decoration:underline; }
-    .home-compact-list { display:grid; gap:.65rem; }
-    .home-compact-card { min-height:100%; }
-    .home-signal-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:.75rem; margin-bottom:1.5rem; }
-    .home-signal { display:flex; flex-direction:column; gap:.45rem; min-height:110px; background:var(--card-bg); border:1px solid var(--border-color); border-radius:12px; padding:.9rem; text-decoration:none; }
-    .home-signal:hover { border-color:var(--primary-color); }
-    .home-signal strong { color:var(--primary-dark-color); font-size:.95rem; }
-    .home-signal span { color:var(--text-secondary); font-size:.82rem; line-height:1.35; }
-    .home-signal.is-muted { background:var(--surface-bg); }
-    .home-lower { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
-    .home-bond-row { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.7rem 0; border-bottom:1px solid var(--border-color); }
+    .home-shell { max-width: 960px; margin: 0 auto; padding: 1.75rem 1rem 4rem; }
+    .home-header { display:flex; justify-content:space-between; gap:1rem; align-items:center; margin-bottom:1.5rem; }
+    .home-header h1 { margin:0; color:var(--primary-dark-color); font-size:clamp(1.6rem, 3vw, 2.1rem); }
+    .home-use-case { display:inline-flex; align-items:center; border:1px solid var(--border-color); border-radius:999px; padding:.45rem .85rem; background:var(--card-bg); color:var(--primary-dark-color); font-size:.82rem; font-weight:600; text-decoration:none; white-space:nowrap; cursor:pointer; transition:border-color .15s, background .15s; }
+    .home-use-case:hover, .home-use-case:focus-visible { border-color:var(--primary-color); background:var(--surface-bg); outline:none; }
+    .home-grid { display:grid; grid-template-columns:minmax(0, 1.5fr) minmax(240px, 1fr); gap:1rem; align-items:start; }
+    .home-lead { background:var(--surface-bg); border:1px solid var(--border-color); border-radius:14px; padding:1.35rem; }
+    .home-lead h2 { margin:0 0 .4rem; color:var(--primary-dark-color); font-size:1.35rem; }
+    .home-lead p { color:var(--text-secondary); line-height:1.5; margin:0 0 1rem; }
+    .home-action-btn { display:inline-block; background:var(--primary-color); color:var(--text-light-color); font-weight:600; font-size:.9rem; padding:.55rem 1.1rem; border-radius:8px; text-decoration:none; }
+    .home-action-btn:hover { opacity:.92; }
+    .home-list { background:var(--card-bg); border:1px solid var(--border-color); border-radius:14px; overflow:hidden; }
+    .home-list-row { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.9rem 1.1rem; border-bottom:1px solid var(--border-color); text-decoration:none; color:var(--primary-dark-color); }
+    .home-list-row:last-child { border-bottom:0; }
+    .home-list-row:hover { background:var(--surface-bg); }
+    .home-list-row strong { font-size:.95rem; font-weight:600; }
+    .home-list-row span { color:var(--text-secondary); font-size:.84rem; }
+    .home-bonds { margin-top:1rem; background:var(--card-bg); border:1px solid var(--border-color); border-radius:14px; padding:1rem 1.15rem; }
+    .home-bonds h3 { margin:0 0 .5rem; font-size:1rem; color:var(--primary-dark-color); }
+    .home-bond-row { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.6rem 0; border-bottom:1px solid var(--border-color); }
     .home-bond-row:last-child { border-bottom:0; }
     .home-bond-row strong { color:var(--primary-dark-color); }
-    .home-bond-row span { display:block; color:var(--text-secondary); font-size:.8rem; margin-top:.2rem; }
-    .home-stats { display:flex; gap:1.5rem; margin-top:.75rem; }
-    .home-stat strong { display:block; color:var(--primary-dark-color); font-size:1.3rem; }
-    .home-stat span { color:var(--text-secondary); font-size:.78rem; }
+    .home-bond-row span { color:var(--text-secondary); font-size:.82rem; }
     .home-onboarding-backdrop { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; padding:1rem; background:rgba(32,24,20,.45); }
     .home-onboarding { width:min(680px, 100%); max-height:calc(100vh - 2rem); overflow:auto; background:var(--card-bg); border:1px solid var(--border-color); border-radius:16px; padding:1.5rem; box-shadow:0 12px 40px rgba(0,0,0,.22); }
     .home-onboarding h2 { color:var(--primary-dark-color); margin:0 0 .35rem; }
@@ -48,9 +40,7 @@
     .home-choice span { color:var(--text-secondary); font-size:.8rem; line-height:1.35; }
     .home-onboarding-status { min-height:1.1rem; color:#b3261e; font-size:.82rem; margin-top:.75rem; }
     @media (max-width: 760px) {
-        .home-focus, .home-lower { grid-template-columns:1fr; }
-        .home-signal-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
-        .home-welcome { align-items:start; flex-direction:column; }
+        .home-grid { grid-template-columns:1fr; }
     }
     @media (max-width: 430px) { .home-choice-grid { grid-template-columns:1fr; } }
 </style>
@@ -58,80 +48,68 @@
 
 {% block content %}
 <main class="home-shell">
-    <header class="home-welcome">
-        <div>
-            <p class="home-kicker">Your space</p>
-            <h1>Welcome back, {{ username }}.</h1>
-            <p>Pick up the part of EchoWithin that matters today.</p>
-        </div>
-        <a class="home-use-case" href="{{ url_for('pages.home', change_focus=1) }}">{{ onboarding_label }} · Change</a>
+    <header class="home-header">
+        <h1>{{ username }}</h1>
+        <a class="home-use-case" href="{{ url_for('pages.home', change_focus=1) }}">{{ onboarding_label }} &middot; Change</a>
     </header>
 
-    <section class="home-focus" aria-label="Your next step">
+    <section class="home-grid" aria-label="Overview">
         {% if active_bonds %}
-        <article class="home-focus-card">
-            <p class="home-card-label">Continue your Bond</p>
-            <h2>{{ active_bonds[0].partner_username }}</h2>
-            <p>Keep your shared space moving with a question, memory, or small check-in.</p>
-            <a class="home-card-link" href="{{ url_for('bonds.bonds_page') }}">Open Bonds</a>
+        <article class="home-lead">
+            <h2>Bond with {{ active_bonds[0].partner_username }}</h2>
+            <p>
+                {{ active_bonds[0].streak_count }} day streak
+                {% if streak_at_risk %}&middot; Check in today to keep it going.{% elif upcoming_anniversary %}&middot; {{ upcoming_anniversary.days_until }} day{{ '' if upcoming_anniversary.days_until == 1 else 's' }} until anniversary.{% endif %}
+            </p>
+            <a class="home-action-btn" href="{{ url_for('bonds.bonds_page') }}">Open Bonds</a>
         </article>
         {% elif note_count == 0 %}
-        <article class="home-focus-card">
-            <p class="home-card-label">Start here</p>
-            <h2>Make your first private space.</h2>
-            <p>Write a note, invite someone to a Bond, or join a Circle at your own pace.</p>
-            <a class="home-card-link" href="{{ url_for('notes.personal_space') }}">Write a note</a>
+        <article class="home-lead">
+            <h2>Start your private notes</h2>
+            <p>Write a note, start a Bond, or open Messages.</p>
+            <a class="home-action-btn" href="{{ url_for('notes.personal_space') }}">Write a note</a>
         </article>
         {% else %}
-        <article class="home-focus-card">
-            <p class="home-card-label">Keep going</p>
-            <h2>Your private space is ready.</h2>
-            <p>Return to your notes or choose a new conversation to carry forward.</p>
-            <a class="home-card-link" href="{{ url_for('notes.personal_space') }}">Open Notes</a>
-        </article>
-        {% endif %}
-        <article class="home-compact-card">
-            <p class="home-card-label">Your rhythm</p>
+        <article class="home-lead">
             <h2>{{ note_count }} private note{{ '' if note_count == 1 else 's' }}</h2>
+            <p>Your notes and Vault are ready whenever you are.</p>
+            <a class="home-action-btn" href="{{ url_for('notes.personal_space') }}">Open Notes</a>
         </article>
-    </section>
-
-    <section class="home-signal-grid" aria-label="Things to do">
-        {% if active_bonds %}
-        <a class="home-signal" href="{{ url_for('bonds.bonds_page') }}"><strong>Answer today’s question</strong><span>Take a moment together.</span></a>
-        {% else %}
-        <a class="home-signal" href="{{ url_for('bonds.bonds_page') }}"><strong>Create a Bond</strong><span>Start a shared space.</span></a>
         {% endif %}
-        <a class="home-signal {% if not unread_messages %}is-muted{% endif %}" href="{{ url_for('chat.messages_page') }}"><strong>{% if unread_messages %}You have an unread message{% else %}Messages are clear{% endif %}</strong><span>{% if unread_messages %}See what is waiting for you.{% else %}Start a private conversation.{% endif %}</span></a>
-        {% if streak_at_risk %}
-        <a class="home-signal" href="{{ url_for('bonds.bonds_page') }}"><strong>Your shared streak is at risk</strong><span>Make one small check-in today.</span></a>
-        {% elif upcoming_anniversary %}
-        <a class="home-signal" href="{{ url_for('bonds.bonds_page') }}"><strong>Upcoming anniversary</strong><span>{{ upcoming_anniversary.partner_username }} · {{ upcoming_anniversary.days_until }} day{{ '' if upcoming_anniversary.days_until == 1 else 's' }}.</span></a>
-        {% else %}
-        <a class="home-signal is-muted" href="{{ url_for('bonds.bonds_page') }}"><strong>Make a shared memory</strong><span>Your next moment can start here.</span></a>
-        {% endif %}
-    </section>
 
-    <section class="home-lower">
-        <article class="home-compact-card">
-            <p class="home-card-label">Your Bonds</p>
-            <h2>Shared spaces</h2>
-            {% if active_bonds %}
-                {% for bond in active_bonds %}
-                <div class="home-bond-row"><div><strong>{{ bond.partner_username }}</strong><span>{{ bond.bond_type|replace('_', ' ')|title }}</span></div><span>{{ bond.streak_count }} day streak</span></div>
-                {% endfor %}
-            {% else %}
-                <p>You do not have an active Bond yet.</p>
-                <a class="home-card-link" href="{{ url_for('bonds.bonds_page') }}">Explore Bonds</a>
+        <nav class="home-list" aria-label="Quick links">
+            <a class="home-list-row" href="{{ url_for('chat.messages_page') }}">
+                <strong>Messages</strong>
+                <span>{% if unread_messages %}{{ unread_messages }} unread{% else %}Open{% endif %}</span>
+            </a>
+            <a class="home-list-row" href="{{ url_for('notes.personal_space') }}">
+                <strong>Notes</strong>
+                <span>{{ note_count }}</span>
+            </a>
+            <a class="home-list-row" href="{{ url_for('chat.messages_page', tab='circles') }}">
+                <strong>Trusted Circles</strong>
+                <span>{{ user_circle_count }} joined</span>
+            </a>
+            {% if not active_bonds %}
+            <a class="home-list-row" href="{{ url_for('bonds.bonds_page') }}">
+                <strong>Bonds</strong>
+                <span>Start one</span>
+            </a>
             {% endif %}
-        </article>
-        <article class="home-compact-card">
-            <p class="home-card-label">Circles</p>
-            <h2>Trusted Circles</h2>
-            <p>{{ user_circle_count }} circle{{ '' if user_circle_count == 1 else 's' }} joined, and conversations waiting to be discovered.</p>
-            <a class="home-card-link" href="{{ url_for('chat.messages_page', tab='circles') }}">Explore Circles</a>
-        </article>
+        </nav>
     </section>
+
+    {% if active_bonds|length > 1 %}
+    <section class="home-bonds" aria-label="All Bonds">
+        <h3>All Bonds</h3>
+        {% for bond in active_bonds %}
+        <div class="home-bond-row">
+            <strong>{{ bond.partner_username }}</strong>
+            <span>{{ bond.bond_type|replace('_', ' ')|title }} &middot; {{ bond.streak_count }}d</span>
+        </div>
+        {% endfor %}
+    </section>
+    {% endif %}
 </main>
 
 {% if needs_onboarding %}

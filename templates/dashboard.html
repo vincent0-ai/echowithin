@@ -268,14 +268,14 @@
 
     .hearth-card {
         display: flex;
-        flex: 1 1 300px;
+        flex: 1 1 280px;
         flex-direction: column;
-        gap: 6px;
+        gap: 4px;
         min-width: 0;
-        padding: 22px;
+        padding: 18px 20px;
         background: var(--hearth-card);
         border: 1px solid var(--hearth-card-border);
-        border-radius: 20px;
+        border-radius: 14px;
         color: var(--hearth-text);
         text-decoration: none;
         transition: border-color .18s ease, transform .18s ease;
@@ -286,39 +286,9 @@
         transform: translateY(-2px);
     }
 
-    .hearth-card-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 10px;
-    }
-
-    .hearth-card-num {
-        color: var(--hearth-accent);
-        font-size: 13px;
-        font-weight: 600;
-        letter-spacing: .02em;
-        line-height: 1.4;
-    }
-
-    .hearth-card-top svg {
-        width: 18px;
-        height: 18px;
-        flex: none;
-        color: var(--hearth-muted);
-    }
-
-    .hearth-card-eyebrow {
-        color: var(--hearth-muted);
-        font-size: 12px;
-        letter-spacing: .08em;
-        line-height: 1.4;
-        text-transform: uppercase;
-    }
-
     .hearth-card-title {
         color: var(--hearth-text);
-        font-size: 18px;
+        font-size: 17px;
         font-weight: 600;
         line-height: 1.35;
     }
@@ -326,7 +296,7 @@
     .hearth-card-desc {
         color: var(--hearth-muted);
         font-size: 14px;
-        line-height: 1.55;
+        line-height: 1.5;
     }
 
     /* Footer: same footer markup and links, read on the dark surface. */
@@ -363,6 +333,27 @@
     body:has(main.hearth-home) .footer p {
         margin: 0;
         color: var(--hearth-soft);
+    }
+
+    @media (max-width: 768px) {
+        body:has(main.hearth-home) .navbar {
+            padding: 10px 14px;
+            gap: 8px;
+        }
+
+        body:has(main.hearth-home) .nav-brand {
+            font-size: 16px;
+            gap: 8px;
+        }
+
+        body:has(main.hearth-home) .nav-links > a[href^="/login"]:not([href*="personal_space"]) {
+            padding: 7px 14px;
+            min-height: 36px;
+        }
+
+        body:has(main.hearth-home) .footer-links {
+            display: none !important;
+        }
     }
 
     @media (max-width: 900px) {
@@ -432,61 +423,26 @@
 
         <div class="hearth-cards">
             <a href="{{ url_for('notes.personal_space') }}" class="hearth-card">
-                <span class="hearth-card-top">
-                    <span class="hearth-card-num">01</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M7 17L17 7M9 7h8v8"></path>
-                    </svg>
-                </span>
-                <span class="hearth-card-eyebrow">For yourself</span>
-                <span class="hearth-card-title">Notes and a Vault</span>
+                <span class="hearth-card-title">Notes and Vault</span>
                 <span class="hearth-card-desc">Encrypted notes and a PIN-protected Vault.</span>
             </a>
 
             <a href="{{ url_for('bonds.bonds_page') }}" class="hearth-card">
-                <span class="hearth-card-top">
-                    <span class="hearth-card-num">02</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M7 17L17 7M9 7h8v8"></path>
-                    </svg>
-                </span>
-                <span class="hearth-card-eyebrow">For two</span>
                 <span class="hearth-card-title">Bonds</span>
-                <span class="hearth-card-desc">Shared questions, streaks, and a calendar built for two.</span>
+                <span class="hearth-card-desc">Shared questions, streaks, and a calendar for two.</span>
             </a>
 
             <a href="{{ url_for('chat.messages_page', tab='circles') }}" class="hearth-card">
-                <span class="hearth-card-top">
-                    <span class="hearth-card-num">03</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M7 17L17 7M9 7h8v8"></path>
-                    </svg>
-                </span>
-                <span class="hearth-card-eyebrow">For your people</span>
-                <span class="hearth-card-title">Circles</span>
-                <span class="hearth-card-desc">Small groups that stay in the room.</span>
+                <span class="hearth-card-title">Trusted Circles</span>
+                <span class="hearth-card-desc">Small groups inside Messages.</span>
             </a>
 
             <a href="{{ url_for('game.games_list') }}" class="hearth-card">
-                <span class="hearth-card-top">
-                    <span class="hearth-card-num">04</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M7 17L17 7M9 7h8v8"></path>
-                    </svg>
-                </span>
-                <span class="hearth-card-eyebrow">For play</span>
                 <span class="hearth-card-title">Games and Whispers</span>
                 <span class="hearth-card-desc">Play in real time, or talk and let it disappear.</span>
             </a>
 
             <a href="{{ url_for('blog.blog') }}" class="hearth-card">
-                <span class="hearth-card-top">
-                    <span class="hearth-card-num">05</span>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M7 17L17 7M9 7h8v8"></path>
-                    </svg>
-                </span>
-                <span class="hearth-card-eyebrow">For everyone</span>
                 <span class="hearth-card-title">Blog</span>
                 <span class="hearth-card-desc">Public posts, when you want an audience.</span>
             </a>

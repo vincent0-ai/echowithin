@@ -2305,35 +2305,41 @@ body {
         gap: 0.4rem;
     }
 
-    /* Keep nav-left fluid on mobile */
+    /* Keep nav-left fluid on mobile, hide social icons and install button */
     .nav-left {
         width: auto;
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         display: flex;
         align-items: center;
         justify-content: flex-start;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 0.25rem 0.4rem;
     }
 
-    /* Hide logged-in desktop nav links and footer nav links on mobile (replaced by bottom bar) */
-    .nav-links-desktop {
+    .nav-socials,
+    #install-button {
         display: none !important;
     }
 
-    .footer-links {
-        display: none;
+    /* Hide logged-in desktop nav links and footer nav links on mobile (replaced by bottom bar) */
+    .nav-links-desktop,
+    .nav-guest-hide-mobile {
+        display: none !important;
+    }
+
+    .footer .footer-links {
+        display: none !important;
     }
 
     /* Keep logged-out nav links visible and compact on mobile */
     .nav-links:not(.nav-links-desktop) {
         display: flex;
         flex-direction: row;
-        gap: 0.1rem clamp(0.15rem, 0.8vw, 0.3rem);
-        justify-content: center;
-        width: 100%;
-        max-width: 100%;
-        flex-wrap: wrap;
+        gap: 0.35rem;
+        justify-content: flex-end;
+        width: auto;
+        flex: 1 1 auto;
+        flex-wrap: nowrap;
     }
 
     .nav-links a {
@@ -2674,11 +2680,11 @@ body {
     .nav-links:not(.nav-links-desktop) {
         display: flex;
         flex-direction: row;
-        flex-wrap: wrap;
-        gap: 0.1rem clamp(0.1rem, 0.6vw, 0.25rem);
-        width: 100%;
-        max-width: 100%;
-        justify-content: center;
+        flex-wrap: nowrap;
+        gap: 0.25rem;
+        width: auto;
+        flex: 1 1 auto;
+        justify-content: flex-end;
     }
 
     .nav-links a {

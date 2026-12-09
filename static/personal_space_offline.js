@@ -445,6 +445,12 @@
                                 category: 'success'
                             }));
                         }
+                        form.reset();
+                        textarea.value = '';
+                        if (refInput) refInput.value = '';
+                        if (tagsInput) tagsInput.value = '';
+                        const charCountEl = document.getElementById('char-count');
+                        if (charCountEl) charCountEl.textContent = '0';
                         window.location.reload();
                     } else {
                         throw new Error('Server error');

@@ -167,7 +167,7 @@
         <div class="create-note-card" style="padding: 1rem; margin-bottom: 1rem;">
             <form action="{{ url_for('notes.create_personal_post') }}" method="POST" id="create-note-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <textarea name="content" id="note-input" placeholder="Write a new note..." {% if not user_is_premium
+                <textarea name="content" id="note-input" autocomplete="off" placeholder="Write a new note..." {% if not user_is_premium
                     %}maxlength="{{ user_max_chars }}" {% endif %} required style="min-height: 60px;"></textarea>
                 <div style="margin-top: 0.5rem;">
                     <button type="button" id="toggle-metadata-create"
@@ -1207,8 +1207,8 @@
         csrfToken: '{{ csrf_token() }}',
         userId: '{{ current_user.id }}',
         isPremium: {{ 'true' if user_is_premium else 'false' }},
-    isGuest: { { 'true' if current_user.is_authenticated and current_user.is_guest else 'false' } },
-    isNewUser: { { 'true' if total_notes_count < 5 else 'false' } }
+        isGuest: {{ 'true' if current_user.is_authenticated and current_user.is_guest else 'false' }},
+        isNewUser: {{ 'true' if total_notes_count < 5 else 'false' }}
     };
 
     // --- On-Demand Math & Markdown Loader ---
@@ -5226,7 +5226,7 @@
     });
 </script>
 
-<script src="{{ url_for('static', filename='personal_space_offline.js') }}?v=1.0.0" defer></script>
+<script src="{{ url_for('static', filename='personal_space_offline.js') }}?v=1.0.1" defer></script>
 
 <!-- Export Note Modal -->
 <div id="export-note-modal" class="custom-modal-overlay" onclick="if(event.target === this) closeExportModal()"

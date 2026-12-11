@@ -16,7 +16,7 @@
         crossorigin="anonymous" referrerpolicy="no-referrer" />
     <link rel="stylesheet" href="{{ url_for('static', filename='custom_styles.css') }}?v=1.0.6">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=1.0.15">
-    {% if (current_user.is_authenticated and current_user.is_guest) or request.path.startswith('/personal_space') %}
+{% if (current_user.is_authenticated and current_user.is_guest) or request.path.startswith('/personal_space') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='tour.css') }}?v=1.0.0">
     {% endif %}
     {% block extra_head_css %}{% endblock %}
@@ -230,6 +230,34 @@
             border-radius: 5px;
             cursor: pointer;
             touch-action: manipulation;
+        }
+
+        .donate-amount-btn {
+            padding: 0.45rem 0.9rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: transparent;
+            color: var(--text-dark-color);
+            font-weight: 600;
+            font-size: 0.82rem;
+            cursor: pointer;
+        }
+
+        .donate-amount-btn:hover {
+            background: var(--hover-bg);
+        }
+
+        .donate-amount-btn.active {
+            background: #3e2217;
+            border-color: #3e2217;
+            color: #fff;
+        }
+
+        .donate-amount-btn:focus-visible,
+        #donate-modal-close:focus-visible,
+        #donate-submit-btn:focus-visible {
+            outline: 3px solid var(--primary-color);
+            outline-offset: 2px;
         }
 
         /* Prevent auto-zooming on input focus on iOS Safari */
@@ -835,6 +863,7 @@
                 <a href="{{ url_for('bonds.bonds_page') }}" class="{{ 'active' if active_page == 'bonds' }}">Bonds</a>
                 <a href="{{ url_for('game.games_list') }}" class="{{ 'active' if active_page == 'games' }}">Games</a>
                 <a href="{{ url_for('blog.blog') }}" class="{{ 'active' if active_page == 'blog' }}">Blog</a>
+                <a href="#" onclick="event.preventDefault(); window.openDonateModal();">Support</a>
             </nav>
             <div class="nav-avatar-dropdown" id="nav-avatar-dropdown">
                 <button type="button" class="nav-avatar-btn" id="nav-avatar-btn" aria-expanded="false" aria-haspopup="true" aria-label="Account menu">
@@ -890,6 +919,7 @@
                 <div class="mobile-more-menu" id="mobile-more-menu" role="menu">
                     <a href="{{ url_for('game.games_list') }}" class="{{ 'active' if active_page == 'games' }}" role="menuitem">Games</a>
                     <a href="{{ url_for('blog.blog') }}" class="{{ 'active' if active_page == 'blog' }}" role="menuitem">Blog</a>
+                    <a href="#" onclick="event.preventDefault(); window.openDonateModal();" role="menuitem">Support</a>
                 </div>
             </div>
         </nav>
@@ -948,6 +978,48 @@
                 </div>
             </div>
         </div>
+
+        <!-- Donation Modal -->
+        {% if current_user.is_authenticated %}
+        <div id="donate-modal" class="custom-modal-overlay" role="dialog" aria-modal="true"
+            aria-labelledby="donate-modal-title">
+            <div class="custom-modal" style="text-align: left; width: min(90%, 420px);">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.35rem;">
+                    <h3 id="donate-modal-title"
+                        style="margin: 0; font-size: 1.1rem; color: var(--text-dark-color);">Support EchoWithin</h3>
+                    <button type="button" id="donate-modal-close" aria-label="Close"
+                        onclick="window.closeDonateModal()"
+                        style="background: none; border: none; color: var(--text-muted); font-size: 1.4rem; line-height: 1; cursor: pointer;">&times;</button>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0 0 1rem;">Help keep EchoWithin fast
+                    and ad-free.</p>
+                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+                    <button type="button" class="donate-amount-btn active" data-amount="50"
+                        onclick="window.donateSelectAmount(50, this)">KSH 50</button>
+                    <button type="button" class="donate-amount-btn" data-amount="100"
+                        onclick="window.donateSelectAmount(100, this)">KSH 100</button>
+                    <button type="button" class="donate-amount-btn" data-amount="500"
+                        onclick="window.donateSelectAmount(500, this)">KSH 500</button>
+                    <button type="button" class="donate-amount-btn" data-amount="1000"
+                        onclick="window.donateSelectAmount(1000, this)">KSH 1,000</button>
+                    <button type="button" class="donate-amount-btn" onclick="window.donateSelectCustom(this)">Custom</button>
+                </div>
+                <div id="donate-custom-row" style="display: none; margin-bottom: 0.75rem;">
+                    <label for="donate-custom-input"
+                        style="display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-dark-color); margin-bottom: 0.3rem;">Amount
+                        (KSH)</label>
+                    <input type="number" id="donate-custom-input" min="10" max="100000" step="1"
+                        inputmode="numeric" placeholder="Enter amount"
+                        style="width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--border-color); border-radius: 8px; font-size: 0.9rem; background: var(--card-bg); color: var(--text-dark-color); box-sizing: border-box;">
+                </div>
+                <div id="donate-error" role="alert"
+                    style="display: none; color: var(--danger-color); font-size: 0.82rem; margin-bottom: 0.6rem;"></div>
+                <button type="button" id="donate-submit-btn" onclick="window.submitDonation()"
+                    style="width: 100%; background: #3e2217; color: #fff; border: none; border-radius: 8px; padding: 0.65rem 1rem; font-size: 0.9rem; font-weight: 600; cursor: pointer;">Donate
+                    KSH 50</button>
+            </div>
+        </div>
+        {% endif %}
 
         <!-- Post Report Modal -->
         {% if current_user.is_authenticated %}
@@ -2673,6 +2745,140 @@
         observer.observe(document.body, { childList: true, subtree: true });
     });
 </script>
+
+{% if current_user.is_authenticated %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+    var modal = document.getElementById('donate-modal');
+    if (!modal) return;
+    var selectedAmount = 50;
+    var lastFocused = null;
+    var submitBtn = document.getElementById('donate-submit-btn');
+    var errorEl = document.getElementById('donate-error');
+    var customRow = document.getElementById('donate-custom-row');
+    var customInput = document.getElementById('donate-custom-input');
+
+    function csrfToken() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
+    function setAmountLabel() {
+        if (!submitBtn) return;
+        submitBtn.textContent = selectedAmount > 0
+            ? 'Donate KSH ' + selectedAmount.toLocaleString()
+            : 'Donate';
+    }
+
+    function clearActive() {
+        modal.querySelectorAll('.donate-amount-btn').forEach(function (btn) {
+            btn.classList.remove('active');
+        });
+    }
+
+    function showError(message) {
+        if (!errorEl) return;
+        errorEl.textContent = message || '';
+        errorEl.style.display = message ? 'block' : 'none';
+    }
+
+    function onKeyDown(event) {
+        if (event.key === 'Escape') window.closeDonateModal();
+    }
+
+    window.openDonateModal = function () {
+        lastFocused = document.activeElement;
+        selectedAmount = 50;
+        clearActive();
+        var defaultBtn = modal.querySelector('.donate-amount-btn[data-amount="50"]');
+        if (defaultBtn) defaultBtn.classList.add('active');
+        if (customRow) customRow.style.display = 'none';
+        if (customInput) customInput.value = '';
+        setAmountLabel();
+        showError('');
+        modal.style.display = 'flex';
+        var closeBtn = document.getElementById('donate-modal-close');
+        if (closeBtn) closeBtn.focus();
+        var moreMenu = document.getElementById('mobile-more-menu');
+        if (moreMenu) moreMenu.classList.remove('open');
+        document.addEventListener('keydown', onKeyDown);
+    };
+
+    window.closeDonateModal = function () {
+        modal.style.display = 'none';
+        document.removeEventListener('keydown', onKeyDown);
+        if (lastFocused && lastFocused.focus) lastFocused.focus();
+    };
+
+    window.donateSelectAmount = function (amount, btn) {
+        selectedAmount = amount;
+        clearActive();
+        if (btn) btn.classList.add('active');
+        if (customRow) customRow.style.display = 'none';
+        setAmountLabel();
+        showError('');
+    };
+
+    window.donateSelectCustom = function (btn) {
+        clearActive();
+        if (btn) btn.classList.add('active');
+        if (customRow) customRow.style.display = 'block';
+        selectedAmount = parseInt(customInput && customInput.value, 10) || 0;
+        setAmountLabel();
+        if (customInput) customInput.focus();
+        showError('');
+    };
+
+    if (customInput) {
+        customInput.addEventListener('input', function () {
+            selectedAmount = parseInt(customInput.value, 10) || 0;
+            setAmountLabel();
+            showError('');
+        });
+    }
+
+    window.submitDonation = async function () {
+        if (!selectedAmount || selectedAmount < 10) {
+            showError('Enter a donation of at least KSH 10.');
+            return;
+        }
+        if (selectedAmount > 100000) {
+            showError('Maximum donation is KSH 100,000.');
+            return;
+        }
+        var originalText = submitBtn.textContent;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Preparing...';
+        showError('');
+        try {
+            var response = await echoFetch('/api/paystack/initialize', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken()
+                },
+                body: JSON.stringify({ is_donation: true, amount: selectedAmount })
+            });
+            var data = await response.json();
+            if (response.ok && data.authorization_url) {
+                window.location.href = data.authorization_url;
+                return;
+            }
+            showError(data.error || 'Could not start the donation. Try again.');
+        } catch (err) {
+            console.warn('Donation initialization failed', err);
+            showError('Connection lost. Check your internet and try again.');
+        }
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText;
+    };
+
+    modal.addEventListener('click', function (event) {
+        if (event.target === modal) window.closeDonateModal();
+    });
+})();
+</script>
+{% endif %}
 
 {% if (current_user.is_authenticated and current_user.is_guest) or request.path.startswith('/personal_space') %}
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='tour.js') }}?v=1.0.0" defer></script>

@@ -8,8 +8,8 @@
 <div class="content-wrapper">
   <h1>Account Settings</h1>
   <div class="settings-panel" style="max-width: 600px; margin: auto;">
-    <form method="POST" action="{{ url_for('profile.profile_settings', username=user.username) }}" enctype="multipart/form-data"
-      class="post-form">
+    <form method="POST" action="{{ url_for('profile.profile_settings', username=user.username) }}"
+      enctype="multipart/form-data" class="post-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="form-group">
@@ -46,32 +46,37 @@
 
       <div class="form-group">
         <label style="font-weight: 600; margin-bottom: 0.5rem; display: block;">Appearance</label>
-        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1rem;">Choose your preferred theme.</p>
+        <p style="font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 1rem;">Choose your preferred theme.
+        </p>
         <div style="display: flex; gap: 0.8rem; flex-wrap: wrap;">
-          <label style="display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border: 2px solid var(--border-color); border-radius: 8px; cursor: pointer; transition: all 0.2s;" id="theme-opt-light"
+          <label
+            style="display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border: 2px solid var(--border-color); border-radius: 8px; cursor: pointer; transition: all 0.2s;"
+            id="theme-opt-light"
             onclick="if(document.documentElement.getAttribute('data-theme')!=='light'){toggleTheme()}">
             <i class="fas fa-sun" style="color: var(--text-accent);"></i>
             <span style="font-size: 0.9rem; font-weight: 500;">Light</span>
           </label>
-          <label style="display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border: 2px solid var(--border-color); border-radius: 8px; cursor: pointer; transition: all 0.2s;" id="theme-opt-dark"
+          <label
+            style="display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border: 2px solid var(--border-color); border-radius: 8px; cursor: pointer; transition: all 0.2s;"
+            id="theme-opt-dark"
             onclick="if(document.documentElement.getAttribute('data-theme')!=='dark'){toggleTheme()}">
             <i class="fas fa-moon" style="color: var(--text-accent);"></i>
             <span style="font-size: 0.9rem; font-weight: 500;">Dark</span>
           </label>
         </div>
         <script nonce="{{ csp_nonce }}">
-        (function(){
-          function highlightTheme(){
-            var t=document.documentElement.getAttribute('data-theme')||'light';
-            var l=document.getElementById('theme-opt-light');
-            var d=document.getElementById('theme-opt-dark');
-            if(l)l.style.borderColor=t==='light'?'var(--primary-color)':'var(--border-color)';
-            if(d)d.style.borderColor=t==='dark'?'var(--primary-color)':'var(--border-color)';
-          }
-          highlightTheme();
-          var origToggle=window.toggleTheme;
-          window.toggleTheme=function(){origToggle();highlightTheme()};
-        })()
+          (function () {
+            function highlightTheme() {
+              var t = document.documentElement.getAttribute('data-theme') || 'light';
+              var l = document.getElementById('theme-opt-light');
+              var d = document.getElementById('theme-opt-dark');
+              if (l) l.style.borderColor = t === 'light' ? 'var(--primary-color)' : 'var(--border-color)';
+              if (d) d.style.borderColor = t === 'dark' ? 'var(--primary-color)' : 'var(--border-color)';
+            }
+            highlightTheme();
+            var origToggle = window.toggleTheme;
+            window.toggleTheme = function () { origToggle(); highlightTheme() };
+          })()
         </script>
       </div>
 
@@ -182,9 +187,11 @@
         </div>
 
         <!-- Granular Push Notification Preferences -->
-        <div id="notification-preferences-section" style="margin-top: 1.5rem; padding-top: 1.2rem; border-top: 1px solid #eee;">
+        <div id="notification-preferences-section"
+          style="margin-top: 1.5rem; padding-top: 1.2rem; border-top: 1px solid #eee;">
           <label style="font-weight: 600; margin-bottom: 0.3rem; display: block;">Notification Categories</label>
-          <p style="font-size: 0.85rem; color: #666; margin-bottom: 0.8rem;">Choose which types of push notifications you want to receive.</p>
+          <p style="font-size: 0.85rem; color: #666; margin-bottom: 0.8rem;">Choose which types of push notifications
+            you want to receive.</p>
 
           <div id="notification-prefs-loading" style="font-size: 0.85rem; color: #6f6f6f;">
             <i class="fas fa-spinner fa-spin"></i> Loading preferences...
@@ -192,7 +199,8 @@
 
           <div id="notification-prefs-container" style="display: none; flex-direction: column; gap: 0.75rem;">
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-dms" onchange="updateNotificationPref('dms', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-dms" onchange="updateNotificationPref('dms', this.checked)"
+                style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Direct Messages</span>
                 <p style="font-size: 0.8rem; color: #666; margin: 0;">New messages and chat replies</p>
@@ -200,7 +208,8 @@
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-whispers" onchange="updateNotificationPref('whispers', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-whispers" onchange="updateNotificationPref('whispers', this.checked)"
+                style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Whisper Mode</span>
                 <p style="font-size: 0.8rem; color: #666; margin: 0;">Whisper messages and security alerts</p>
@@ -208,15 +217,18 @@
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-bonds" onchange="updateNotificationPref('bonds', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-bonds" onchange="updateNotificationPref('bonds', this.checked)"
+                style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Bonds &amp; Partner Activity</span>
-                <p style="font-size: 0.8rem; color: #666; margin: 0;">Nudges, streak shields, and shared album updates</p>
+                <p style="font-size: 0.8rem; color: #666; margin: 0;">Nudges, streak shields, and shared album updates
+                </p>
               </div>
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-calendar" onchange="updateNotificationPref('calendar', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-calendar" onchange="updateNotificationPref('calendar', this.checked)"
+                style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Calendar Event Reminders</span>
                 <p style="font-size: 0.8rem; color: #666; margin: 0;">Reminders before upcoming shared bond events</p>
@@ -224,7 +236,8 @@
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-anniversaries" onchange="updateNotificationPref('anniversaries', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-anniversaries"
+                onchange="updateNotificationPref('anniversaries', this.checked)" style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Milestones &amp; Anniversaries</span>
                 <p style="font-size: 0.8rem; color: #666; margin: 0;">Bond milestone and anniversary notifications</p>
@@ -232,7 +245,8 @@
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-games" onchange="updateNotificationPref('games', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-games" onchange="updateNotificationPref('games', this.checked)"
+                style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Multiplayer Game Invites</span>
                 <p style="font-size: 0.8rem; color: #666; margin: 0;">Game invites and turn notifications</p>
@@ -240,14 +254,16 @@
             </label>
 
             <label style="display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer;">
-              <input type="checkbox" id="pref-community" onchange="updateNotificationPref('community', this.checked)" style="margin-top: 0.2rem;">
+              <input type="checkbox" id="pref-community" onchange="updateNotificationPref('community', this.checked)"
+                style="margin-top: 0.2rem;">
               <div>
                 <span style="font-weight: 500; font-size: 0.9rem;">Community &amp; Posts</span>
                 <p style="font-size: 0.8rem; color: #666; margin: 0;">Comments, replies, and community updates</p>
               </div>
             </label>
           </div>
-          <div id="pref-save-status" style="font-size: 0.8rem; color: #28a745; margin-top: 0.4rem; display: none;"></div>
+          <div id="pref-save-status" style="font-size: 0.8rem; color: #28a745; margin-top: 0.4rem; display: none;">
+          </div>
         </div>
       </div>
 
@@ -273,8 +289,7 @@
         <i class="fas fa-check-circle"></i> You are currently subscribed to Premium.
       </p>
       <p style="font-size: 0.85rem; color: #666; margin-bottom: 1.2rem;">
-        Your subscription is active and managed via Paystack. You have access to all premium features including
-        unlimited notes, app lock, and scheduled messages.
+        Your subscription is active and managed via Paystack.
       </p>
 
       <div style="border-top: 1px dashed #ddd; padding-top: 1.2rem; margin-top: 0.5rem;">
@@ -317,7 +332,8 @@
       {% if user_is_trial %}
       <div class="plan-callout">
         <div class="plan-callout-body">
-          <span><strong>You are on a Premium Trial.</strong> Your trial expires in {{ trial_days_remaining }} day(s).</span>
+          <span><strong>You are on a Premium Trial.</strong> Your trial expires in {{ trial_days_remaining }}
+            day(s).</span>
         </div>
       </div>
       {% else %}
@@ -377,22 +393,27 @@
     </div>
 
     <!-- Login Activity / Active Sessions Section -->
-    <div class="form-group" style="margin-top: 2rem; border-top: 1px solid var(--border-color, #e0e0e0); padding-top: 1.5rem;">
-      <h2 style="font-size: 1.2rem; font-weight: 600; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
+    <div class="form-group"
+      style="margin-top: 2rem; border-top: 1px solid var(--border-color, #e0e0e0); padding-top: 1.5rem;">
+      <h2
+        style="font-size: 1.2rem; font-weight: 600; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem;">
         Login Activity
       </h2>
       <p style="font-size: 0.9rem; color: var(--text-muted, #666); margin-bottom: 1rem;">
-        View your active sessions and recent login activity. If you see a session you don't recognize, revoke it immediately.
+        View your active sessions and recent login activity. If you see a session you don't recognize, revoke it
+        immediately.
       </p>
 
       <!-- Last Login Info -->
-      <div id="last-login-info" style="font-size: 0.85rem; color: var(--text-secondary, #888); margin-bottom: 1rem; display: none;">
+      <div id="last-login-info"
+        style="font-size: 0.85rem; color: var(--text-secondary, #888); margin-bottom: 1rem; display: none;">
         Last login: <span id="last-login-time"></span>
       </div>
 
       <!-- Sessions List -->
       <div id="sessions-list" style="display: flex; flex-direction: column; gap: 0.75rem;">
-        <div id="sessions-loading" style="text-align: center; padding: 1.5rem; color: var(--text-muted, #888); font-size: 0.9rem;">
+        <div id="sessions-loading"
+          style="text-align: center; padding: 1.5rem; color: var(--text-muted, #888); font-size: 0.9rem;">
           Loading sessions...
         </div>
       </div>
@@ -431,31 +452,40 @@
       <!-- Delete Account -->
       <div style="margin-top: 2rem;">
         <h2 style="font-size: 1.1rem; margin-bottom: 0.5rem; color: #dc3545;">Delete Account</h2>
-        <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">Permanently delete your account and all associated data. A 6-digit verification code will be sent to your email before deletion can be completed.</p>
-        
-        <form id="delete-account-form" method="POST" action="{{ url_for('profile.delete_account', username=user.username) }}">
+        <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem;">Permanently delete your account and
+          all associated data. A 6-digit verification code will be sent to your email before deletion can be completed.
+        </p>
+
+        <form id="delete-account-form" method="POST"
+          action="{{ url_for('profile.delete_account', username=user.username) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {% if not user.get('google_signup') or user.get('password') %}
           <div class="form-group" id="delete-password-group">
             <label for="delete-password">Enter your password to request deletion code:</label>
-            <input type="password" id="delete-password" name="password" class="form-input" placeholder="Your current password" autocomplete="current-password" required>
+            <input type="password" id="delete-password" name="password" class="form-input"
+              placeholder="Your current password" autocomplete="current-password" required>
           </div>
           {% else %}
           <input type="hidden" name="confirm_delete" id="confirm-delete-field" value="">
           <div class="form-group" id="delete-confirm-text-group">
-            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 0.5rem;">Since you signed up with Google, type <strong>DELETE</strong> below to request deletion code:</p>
-            <input type="text" id="delete-confirm-text" class="form-input" placeholder="Type DELETE to confirm" autocomplete="off" required>
+            <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 0.5rem;">Since you signed up with
+              Google, type <strong>DELETE</strong> below to request deletion code:</p>
+            <input type="text" id="delete-confirm-text" class="form-input" placeholder="Type DELETE to confirm"
+              autocomplete="off" required>
           </div>
           {% endif %}
 
           <div class="form-group" id="delete-code-group" style="display: none; margin-top: 1rem;">
-            <p id="delete-code-status-msg" style="font-size: 0.88rem; color: var(--primary-color); margin-bottom: 0.5rem; font-weight: 500;"></p>
+            <p id="delete-code-status-msg"
+              style="font-size: 0.88rem; color: var(--primary-color); margin-bottom: 0.5rem; font-weight: 500;"></p>
             <label for="verification-code">Verification Code (sent to your email):</label>
-            <input type="text" id="verification-code" name="verification_code" class="form-input" placeholder="Enter 6-digit code" autocomplete="off" maxlength="6">
+            <input type="text" id="verification-code" name="verification_code" class="form-input"
+              placeholder="Enter 6-digit code" autocomplete="off" maxlength="6">
           </div>
 
           <div style="margin-top: 1rem;">
-            <button type="button" id="delete-account-btn" class="btn" style="background-color: #dc3545; color: white; padding: 0.5rem 1.5rem;">
+            <button type="button" id="delete-account-btn" class="btn"
+              style="background-color: #dc3545; color: white; padding: 0.5rem 1.5rem;">
               Send Verification Code
             </button>
           </div>
@@ -505,7 +535,8 @@
       </div>
 
       <div id="pin-forgot-link" style="margin-top: 0.5rem; text-align: center; display: none;">
-        <a href="#" onclick="event.preventDefault(); startPinReset()" style="font-size: 0.82rem; color: #6f6f6f; text-decoration: underline;">Forgot PIN?</a>
+        <a href="#" onclick="event.preventDefault(); startPinReset()"
+          style="font-size: 0.82rem; color: #6f6f6f; text-decoration: underline;">Forgot PIN?</a>
       </div>
 
       <button onclick="closePinModal()" class="btn"
@@ -515,35 +546,51 @@
     <!-- PIN Reset: Code Entry View -->
     <div id="pin-reset-code-view" style="display: none; text-align: center;">
       <h2 style="margin: 0 0 0.5rem 0; color: #3e2217; font-size: 1.3rem;">Verify Identity</h2>
-      <p id="pin-reset-desc" style="margin: 0 0 1rem 0; color: #6f6f6f; font-size: 0.85rem;">Enter the 6-digit code sent to your email</p>
-      <div id="pin-reset-error" style="color: #d32f2f; font-size: 0.85rem; min-height: 1.2rem; margin-bottom: 0.5rem;"></div>
-      <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 1.2rem;">
-        <input type="text" maxlength="1" class="reset-code-input" data-idx="0" inputmode="numeric" pattern="[0-9]" autocomplete="off">
-        <input type="text" maxlength="1" class="reset-code-input" data-idx="1" inputmode="numeric" pattern="[0-9]" autocomplete="off">
-        <input type="text" maxlength="1" class="reset-code-input" data-idx="2" inputmode="numeric" pattern="[0-9]" autocomplete="off">
-        <input type="text" maxlength="1" class="reset-code-input" data-idx="3" inputmode="numeric" pattern="[0-9]" autocomplete="off">
-        <input type="text" maxlength="1" class="reset-code-input" data-idx="4" inputmode="numeric" pattern="[0-9]" autocomplete="off">
-        <input type="text" maxlength="1" class="reset-code-input" data-idx="5" inputmode="numeric" pattern="[0-9]" autocomplete="off">
+      <p id="pin-reset-desc" style="margin: 0 0 1rem 0; color: #6f6f6f; font-size: 0.85rem;">Enter the 6-digit code sent
+        to your email</p>
+      <div id="pin-reset-error" style="color: #d32f2f; font-size: 0.85rem; min-height: 1.2rem; margin-bottom: 0.5rem;">
       </div>
-      <button class="btn" style="width: 100%; background: #3e2217; color: white; border: none; padding: 0.6rem; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer;" onclick="submitResetCode()">Verify Code</button>
+      <div style="display: flex; gap: 8px; justify-content: center; margin-bottom: 1.2rem;">
+        <input type="text" maxlength="1" class="reset-code-input" data-idx="0" inputmode="numeric" pattern="[0-9]"
+          autocomplete="off">
+        <input type="text" maxlength="1" class="reset-code-input" data-idx="1" inputmode="numeric" pattern="[0-9]"
+          autocomplete="off">
+        <input type="text" maxlength="1" class="reset-code-input" data-idx="2" inputmode="numeric" pattern="[0-9]"
+          autocomplete="off">
+        <input type="text" maxlength="1" class="reset-code-input" data-idx="3" inputmode="numeric" pattern="[0-9]"
+          autocomplete="off">
+        <input type="text" maxlength="1" class="reset-code-input" data-idx="4" inputmode="numeric" pattern="[0-9]"
+          autocomplete="off">
+        <input type="text" maxlength="1" class="reset-code-input" data-idx="5" inputmode="numeric" pattern="[0-9]"
+          autocomplete="off">
+      </div>
+      <button class="btn"
+        style="width: 100%; background: #3e2217; color: white; border: none; padding: 0.6rem; border-radius: 10px; font-weight: 600; font-size: 0.95rem; cursor: pointer;"
+        onclick="submitResetCode()">Verify Code</button>
       <div style="display: flex; justify-content: space-between; margin-top: 0.75rem;">
-        <a href="#" onclick="event.preventDefault(); cancelPinReset()" style="font-size: 0.82rem; color: #6f6f6f;">Back</a>
-        <a href="#" id="pin-reset-resend" onclick="event.preventDefault(); resendPinResetCode()" style="font-size: 0.82rem; color: #3e2217; font-weight: 600;">Resend Code</a>
+        <a href="#" onclick="event.preventDefault(); cancelPinReset()"
+          style="font-size: 0.82rem; color: #6f6f6f;">Back</a>
+        <a href="#" id="pin-reset-resend" onclick="event.preventDefault(); resendPinResetCode()"
+          style="font-size: 0.82rem; color: #3e2217; font-weight: 600;">Resend Code</a>
       </div>
     </div>
 
     <!-- PIN Reset: New PIN Entry View -->
     <div id="pin-reset-newpin-view" style="display: none; text-align: center;">
       <h2 id="pin-reset-newpin-title" style="margin: 0 0 0.5rem 0; color: #3e2217; font-size: 1.3rem;">New PIN</h2>
-      <p id="pin-reset-newpin-desc" style="margin: 0 0 1rem 0; color: #6f6f6f; font-size: 0.85rem;">Enter a new 4-digit PIN</p>
-      <div id="pin-reset-newpin-error" style="color: #d32f2f; font-size: 0.85rem; min-height: 1.2rem; margin-bottom: 0.5rem;"></div>
-      <div class="pin-dots" id="pin-reset-dots" style="display: flex; justify-content: center; gap: 14px; margin-bottom: 1.5rem;">
+      <p id="pin-reset-newpin-desc" style="margin: 0 0 1rem 0; color: #6f6f6f; font-size: 0.85rem;">Enter a new 4-digit
+        PIN</p>
+      <div id="pin-reset-newpin-error"
+        style="color: #d32f2f; font-size: 0.85rem; min-height: 1.2rem; margin-bottom: 0.5rem;"></div>
+      <div class="pin-dots" id="pin-reset-dots"
+        style="display: flex; justify-content: center; gap: 14px; margin-bottom: 1.5rem;">
         <div class="pin-dot"></div>
         <div class="pin-dot"></div>
         <div class="pin-dot"></div>
         <div class="pin-dot"></div>
       </div>
-      <div class="pin-keypad" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 260px; margin: 0 auto 1rem auto;">
+      <div class="pin-keypad"
+        style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 260px; margin: 0 auto 1rem auto;">
         <button class="pin-key" onclick="handleResetPinKey('1')">1</button>
         <button class="pin-key" onclick="handleResetPinKey('2')">2</button>
         <button class="pin-key" onclick="handleResetPinKey('3')">3</button>
@@ -706,27 +753,27 @@
         },
         body: JSON.stringify(payload)
       })
-      .then(function(r) { return r.json(); })
-      .then(function(d) {
-        btn.disabled = false;
-        if (d.success) {
-          deleteStep = 2;
-          document.getElementById('delete-code-group').style.display = 'block';
-          document.getElementById('delete-code-status-msg').innerText = d.message;
-          document.getElementById('verification-code').required = true;
-          document.getElementById('verification-code').focus();
-          btn.innerText = 'Confirm Permanent Account Deletion';
-          if (window.showCustomToast) showCustomToast('Verification code sent to your email.', 'info');
-        } else {
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          btn.disabled = false;
+          if (d.success) {
+            deleteStep = 2;
+            document.getElementById('delete-code-group').style.display = 'block';
+            document.getElementById('delete-code-status-msg').innerText = d.message;
+            document.getElementById('verification-code').required = true;
+            document.getElementById('verification-code').focus();
+            btn.innerText = 'Confirm Permanent Account Deletion';
+            if (window.showCustomToast) showCustomToast('Verification code sent to your email.', 'info');
+          } else {
+            btn.innerText = 'Send Verification Code';
+            if (window.showCustomAlert) showCustomAlert(d.error || 'Failed to send verification code.', 'danger');
+          }
+        })
+        .catch(function (e) {
+          btn.disabled = false;
           btn.innerText = 'Send Verification Code';
-          if (window.showCustomAlert) showCustomAlert(d.error || 'Failed to send verification code.', 'danger');
-        }
-      })
-      .catch(function(e) {
-        btn.disabled = false;
-        btn.innerText = 'Send Verification Code';
-        if (window.showCustomAlert) showCustomAlert('Connection error. Please try again.', 'danger');
-      });
+          if (window.showCustomAlert) showCustomAlert('Connection error. Please try again.', 'danger');
+        });
     } else {
       var code = document.getElementById('verification-code').value.trim();
       if (!code) {
@@ -734,7 +781,7 @@
         return;
       }
       if (window.showCustomConfirm) {
-        showCustomConfirm('Are you sure you want to permanently delete your account? All your posts, comments, notes, and data will be removed forever. This cannot be undone.', function(ok) {
+        showCustomConfirm('Are you sure you want to permanently delete your account? All your posts, comments, notes, and data will be removed forever. This cannot be undone.', function (ok) {
           if (ok) form.submit();
         });
       } else {
@@ -1904,7 +1951,7 @@
       });
 
     // Expose revoke functions globally
-    window.revokeSession = function(sessionId, btn) {
+    window.revokeSession = function (sessionId, btn) {
       if (!confirm('Revoke this session? The device will be signed out.')) return;
       if (btn) { btn.disabled = true; btn.textContent = '...'; }
       echoFetch('/api/sessions/revoke', {
@@ -1932,7 +1979,7 @@
       });
     };
 
-    window.revokeAllSessions = function() {
+    window.revokeAllSessions = function () {
       if (!confirm('Sign out all other sessions? All other devices will be logged out.')) return;
       const btn = document.getElementById('revoke-all-btn');
       if (btn) { btn.disabled = true; btn.textContent = 'Signing out...'; }

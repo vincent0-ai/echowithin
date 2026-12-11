@@ -15,7 +15,7 @@ import ipaddress
 from functools import wraps
 from urllib.parse import urlparse, urljoin, quote
 
-from flask import request, flash, redirect, url_for, has_request_context
+from flask import request, flash, redirect, url_for, has_request_context, session
 from flask_login import current_user
 from bson.objectid import ObjectId
 from cryptography.fernet import Fernet, InvalidToken
@@ -45,6 +45,29 @@ def _log_error(msg, *args, **kwargs):
         _APP.logger.error(msg, *args, **kwargs)
     else:
         _logger.error(msg, *args, **kwargs)
+
+# App Lock PIN: unlock is scoped to the session and expires after 5 minutes.
+APP_LOCK_UNLOCK_SECONDS = 300
+
+
+def app_lock_remaining_seconds(max_age_seconds=APP_LOCK_UNLOCK_SECONDS):
+    """Seconds left on the session's App Lock unlock, or 0 when locked."""
+    ts = session.get('app_lock_unlocked_at')
+    if not isinstance(ts, datetime.datetime):
+        return 0
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=datetime.timezone.utc)
+    elapsed = (datetime.datetime.now(datetime.timezone.utc) - ts).total_seconds()
+    remaining = max_age_seconds - elapsed
+    if remaining <= 0:
+        session.pop('app_lock_unlocked_at', None)
+        return 0
+    return int(remaining)
+
+
+def app_lock_is_unlocked(max_age_seconds=APP_LOCK_UNLOCK_SECONDS):
+    """True while the current session holds a valid App Lock unlock."""
+    return app_lock_remaining_seconds(max_age_seconds) > 0
 
 # Per-IP in-memory rate-limit fallback store: key -> (window_start, count)
 _RATE_LIMIT_LOCK = threading.Lock()

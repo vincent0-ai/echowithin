@@ -10,13 +10,24 @@
             style="width: 320px; border-right: 1px solid #f5ebe7; display: flex; flex-direction: column; background: #faf8f7;">
             <div class="sidebar-header" style="padding: 1.25rem 1.5rem; border-bottom: 1px solid #f5ebe7; background: #fff; display: flex; align-items: center; justify-content: space-between;">
                 <h2 style="margin: 0; font-size: 1.25rem; color: #3e2217;">Messages</h2>
-                <button id="btn-search-new-user" type="button" title="Find a person to message or request"
-                    onclick="window.focusDmUserSearch && window.focusDmUserSearch()"
-                    style="background: transparent; border: 1px solid #f5ebe7; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #3e2217; cursor: pointer; transition: all 0.2s;"
-                    onmouseover="this.style.backgroundColor='#fdf4ee'; this.style.borderColor='#e8dcd5';"
-                    onmouseout="this.style.backgroundColor='transparent'; this.style.borderColor='#f5ebe7';">
-                    <i class="fas fa-user-plus" style="font-size: 0.85rem;"></i>
-                </button>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    {% if has_app_lock %}
+                    <button id="btn-lock-messages" type="button" title="Lock messages" aria-label="Lock messages"
+                        onclick="window.relockMessages && window.relockMessages()"
+                        style="background: transparent; border: 1px solid #f5ebe7; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #3e2217; cursor: pointer; transition: all 0.2s;"
+                        onmouseover="this.style.backgroundColor='#fdf4ee'; this.style.borderColor='#e8dcd5';"
+                        onmouseout="this.style.backgroundColor='transparent'; this.style.borderColor='#f5ebe7';">
+                        <i class="fas fa-lock" style="font-size: 0.85rem;"></i>
+                    </button>
+                    {% endif %}
+                    <button id="btn-search-new-user" type="button" title="Find a person to message or request"
+                        onclick="window.focusDmUserSearch && window.focusDmUserSearch()"
+                        style="background: transparent; border: 1px solid #f5ebe7; border-radius: 8px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; color: #3e2217; cursor: pointer; transition: all 0.2s;"
+                        onmouseover="this.style.backgroundColor='#fdf4ee'; this.style.borderColor='#e8dcd5';"
+                        onmouseout="this.style.backgroundColor='transparent'; this.style.borderColor='#f5ebe7';">
+                        <i class="fas fa-user-plus" style="font-size: 0.85rem;"></i>
+                    </button>
+                </div>
             </div>
 
             <div class="messages-sidebar-tabs" role="tablist" aria-label="Message sections" style="display: flex; border-bottom: 1px solid #f5ebe7; background: #fff;">
@@ -7929,6 +7940,29 @@
             createForm.style.display = 'none';
         });
     }
+
+    {% if has_app_lock %}
+    // App Lock: relock when the 5-minute unlock window ends or the app is reopened.
+    (function () {
+        function lockMessages() {
+            var csrf = document.querySelector('meta[name="csrf-token"]');
+            var headers = csrf ? { 'X-CSRFToken': csrf.getAttribute('content') } : {};
+            echoFetch('/api/app_lock/relock', { method: 'POST', headers: headers })
+                .catch(function (err) { console.warn('Relock failed', err); })
+                .finally(function () { window.location.reload(); });
+        }
+        window.relockMessages = lockMessages;
+        var remaining = {{ app_lock_remaining|int }};
+        if (remaining > 0) setTimeout(lockMessages, remaining * 1000);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState !== 'visible') return;
+            echoFetch('/api/app_lock/check_status')
+                .then(function (r) { return r.json(); })
+                .then(function (d) { if (!d.unlocked) lockMessages(); })
+                .catch(function (err) { console.warn('App Lock status check failed', err); });
+        });
+    })();
+    {% endif %}
 
     var params = new URLSearchParams(window.location.search);
     if (params.get('tab') === 'circles') {

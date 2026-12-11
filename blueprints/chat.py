@@ -2,8 +2,9 @@ from flask import Blueprint, request, jsonify, render_template, url_for, current
 from flask_login import login_required, current_user
 from bson.objectid import ObjectId
 import datetime, json, os, re, secrets
+from functools import wraps
 import pymongo
-from security import limits, generate_conversation_envelope_keys
+from security import limits, generate_conversation_envelope_keys, app_lock_is_unlocked, app_lock_remaining_seconds
 
 def csrf_exempt(view):
     """Mark view as exempt from CSRF protection."""
@@ -13,11 +14,49 @@ def csrf_exempt(view):
 bp = Blueprint('chat', __name__, template_folder='templates')
 
 
+def _app_lock_blocks_request():
+    """True when an App Lock PIN is set and this session has not unlocked it."""
+    from flask import g
+    cached = g.get('_app_lock_blocks')
+    if cached is not None:
+        return cached
+    import main as m
+    user = m.users_conf.find_one(
+        {'_id': ObjectId(current_user.id)},
+        {'app_lock_pin_hash': 1}
+    )
+    blocked = bool(user and user.get('app_lock_pin_hash')) and not app_lock_is_unlocked()
+    g._app_lock_blocks = blocked
+    return blocked
+
+
+def app_lock_required(view):
+    """Reject message-content APIs while the App Lock PIN is locked."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if _app_lock_blocks_request():
+            return jsonify({
+                'error': 'Messages are locked. Enter your PIN to continue.',
+                'locked': True
+            }), 403
+        return view(*args, **kwargs)
+    return wrapped
+
+
 @bp.route('/messages')
 @login_required
 def messages_page():
     import main as m
     current_user_oid = ObjectId(current_user.id)
+    user_doc = m.users_conf.find_one(
+        {'_id': current_user_oid},
+        {'app_lock_pin_hash': 1}
+    )
+    has_app_lock = bool(user_doc and user_doc.get('app_lock_pin_hash'))
+    app_lock_remaining = app_lock_remaining_seconds() if has_app_lock else None
+    if has_app_lock and not app_lock_remaining:
+        # Do not load contacts or decrypt previews while locked.
+        return render_template('messages_locked.html', active_page='messages')
     pipeline = [
         {'$match': {'$or': [{'sender_id': current_user_oid}, {'recipient_id': current_user_oid}]}},
         {'$sort': {'timestamp': -1}},
@@ -136,11 +175,12 @@ def messages_page():
                     if has_prior:
                         active_chat = {'_id': target_oid, 'username': 'Deleted User', 'last_active': None, 'is_deleted': True}
     pending_request_count = m.dm_permissions_conf.count_documents({'target_id': ObjectId(current_user.id), 'status': 'pending'})
-    return render_template('messages.html', active_page='messages', contacts=contacts, active_chat=active_chat, pending_request_count=pending_request_count)
+    return render_template('messages.html', active_page='messages', contacts=contacts, active_chat=active_chat, pending_request_count=pending_request_count, has_app_lock=has_app_lock, app_lock_remaining=app_lock_remaining)
 
 
 @bp.route('/api/messages/history/<other_user_id>')
 @login_required
+@app_lock_required
 def api_message_history(other_user_id):
     import main as m
     try:
@@ -449,6 +489,7 @@ def api_reject_dm_request(request_id):
 
 @bp.route('/api/messages/requests')
 @login_required
+@app_lock_required
 def api_list_dm_requests():
     import main as m
     try:
@@ -868,6 +909,7 @@ def api_pin_message(message_id):
 
 @bp.route('/api/messages/search/<other_user_id>', methods=['GET'])
 @login_required
+@app_lock_required
 def api_search_messages(other_user_id):
     import main as m
     query = request.args.get('q', '').lower()
@@ -1141,6 +1183,7 @@ def api_schedule_message():
 
 @bp.route('/api/messages/scheduled/<other_user_id>')
 @login_required
+@app_lock_required
 def api_list_scheduled_messages(other_user_id):
     import main as m
     try:

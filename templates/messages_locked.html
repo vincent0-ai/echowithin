@@ -1,0 +1,335 @@
+{% extends "base.html" %}
+
+{% block title %}<title>Messages · EchoWithin</title>{% endblock %}
+
+{% block content %}
+<style nonce="{{ csp_nonce }}">
+    .messages-lock-wrap {
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        min-height: 60vh;
+        padding: 2rem 1rem;
+    }
+
+    .messages-lock-card {
+        width: min(420px, 100%);
+        background: #fff;
+        border: 1px solid #f5ebe7;
+        border-radius: 12px;
+        padding: 2rem 1.75rem;
+        text-align: center;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+    }
+
+    .messages-lock-card .lock-icon {
+        font-size: 1.6rem;
+        color: #3e2217;
+    }
+
+    .messages-lock-card h1 {
+        font-size: 1.3rem;
+        color: #3e2217;
+        margin: 0.75rem 0 0.35rem;
+    }
+
+    .messages-lock-card p {
+        font-size: 0.9rem;
+        color: #6f6f6f;
+        margin: 0 0 1.25rem;
+    }
+
+    .messages-lock-card .unlock-btn {
+        width: 100%;
+        background: #3e2217;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 0.75rem 1rem;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .messages-lock-card .unlock-btn:hover {
+        background: #5a3328;
+    }
+
+    .messages-lock-card .unlock-btn:focus-visible,
+    .msg-pin-key:focus-visible,
+    .msg-pin-cancel:focus-visible {
+        outline: 3px solid #3e2217;
+        outline-offset: 2px;
+    }
+
+    .messages-lock-card .forgot-link {
+        display: inline-block;
+        margin-top: 0.9rem;
+        font-size: 0.82rem;
+        color: #6f6f6f;
+        text-decoration: underline;
+    }
+
+    .msg-pin-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(30, 18, 12, 0.55);
+        z-index: 1200;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+    }
+
+    .msg-pin-overlay.active {
+        display: flex;
+    }
+
+    .msg-pin-dialog {
+        width: min(320px, 100%);
+        background: #fff;
+        border: 1px solid #f5ebe7;
+        border-radius: 14px;
+        padding: 1.5rem 1.25rem;
+        text-align: center;
+    }
+
+    .msg-pin-dialog h2 {
+        font-size: 1.1rem;
+        color: #3e2217;
+        margin: 0 0 0.3rem;
+    }
+
+    .msg-pin-dialog p {
+        font-size: 0.85rem;
+        color: #6f6f6f;
+        margin: 0 0 0.75rem;
+    }
+
+    .msg-pin-error {
+        min-height: 1.2rem;
+        font-size: 0.8rem;
+        color: #b3261e;
+        margin-bottom: 0.35rem;
+    }
+
+    .msg-pin-dots {
+        display: flex;
+        justify-content: center;
+        gap: 0.6rem;
+        margin: 0.5rem 0 1rem;
+    }
+
+    .msg-pin-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        border: 1.5px solid #c9b8ae;
+        background: transparent;
+    }
+
+    .msg-pin-dot.filled {
+        background: #3e2217;
+        border-color: #3e2217;
+    }
+
+    .msg-pin-dot.error {
+        background: #b3261e;
+        border-color: #b3261e;
+    }
+
+    .msg-pin-dot.success {
+        background: #2e7d32;
+        border-color: #2e7d32;
+    }
+
+    .msg-pin-keypad {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.5rem;
+    }
+
+    .msg-pin-key {
+        padding: 0.7rem 0;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: #3e2217;
+        background: #faf8f7;
+        border: 1px solid #f5ebe7;
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .msg-pin-key:hover {
+        background: #fdf4ee;
+    }
+
+    .msg-pin-key.empty {
+        border: none;
+        background: transparent;
+        cursor: default;
+    }
+
+    .msg-pin-cancel {
+        width: 100%;
+        margin-top: 0.6rem;
+        padding: 0.5rem;
+        background: none;
+        border: none;
+        color: #6f6f6f;
+        font-size: 0.85rem;
+        cursor: pointer;
+    }
+</style>
+
+<div class="messages-lock-wrap">
+    <div class="messages-lock-card">
+        <i class="fas fa-lock lock-icon" aria-hidden="true"></i>
+        <h1>Messages locked</h1>
+        <p>Enter your 4-digit PIN to view your conversations.</p>
+        <button type="button" class="unlock-btn" onclick="openMessagesPinModal()">Enter PIN</button>
+        <div>
+            <a class="forgot-link"
+                href="{{ url_for('profile.profile_settings', username=current_user.username) }}">Forgot PIN?</a>
+        </div>
+    </div>
+</div>
+
+<div class="msg-pin-overlay" id="msg-pin-modal" role="dialog" aria-modal="true" aria-labelledby="msg-pin-title">
+    <div class="msg-pin-dialog">
+        <h2 id="msg-pin-title">Enter PIN</h2>
+        <p>Enter your 4-digit PIN to unlock messages.</p>
+        <div id="msg-pin-error" class="msg-pin-error" role="alert" aria-live="polite"></div>
+        <div class="msg-pin-dots" id="msg-pin-dots">
+            <span class="msg-pin-dot"></span>
+            <span class="msg-pin-dot"></span>
+            <span class="msg-pin-dot"></span>
+            <span class="msg-pin-dot"></span>
+        </div>
+        <div class="msg-pin-keypad">
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('1')">1</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('2')">2</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('3')">3</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('4')">4</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('5')">5</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('6')">6</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('7')">7</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('8')">8</button>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('9')">9</button>
+            <div class="msg-pin-key empty" aria-hidden="true"></div>
+            <button type="button" class="msg-pin-key" onclick="msgPinKey('0')">0</button>
+            <button type="button" class="msg-pin-key" aria-label="Delete digit"
+                onclick="msgPinKey('backspace')">⌫</button>
+        </div>
+        <button type="button" class="msg-pin-cancel" onclick="closeMessagesPinModal()">Cancel</button>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce }}">
+    (function () {
+        var currentPin = '';
+        var modal = document.getElementById('msg-pin-modal');
+        var errorEl = document.getElementById('msg-pin-error');
+        var dots = document.querySelectorAll('#msg-pin-dots .msg-pin-dot');
+
+        function renderDots() {
+            dots.forEach(function (dot, index) {
+                dot.classList.toggle('filled', index < currentPin.length);
+            });
+        }
+
+        function setError(message) {
+            if (errorEl) errorEl.textContent = message || '';
+        }
+
+        function csrfHeader() {
+            var meta = document.querySelector('meta[name="csrf-token"]');
+            return meta ? { 'X-CSRFToken': meta.getAttribute('content') } : {};
+        }
+
+        function onKeyDown(event) {
+            if (event.key >= '0' && event.key <= '9') {
+                event.preventDefault();
+                submitDigit(event.key);
+            } else if (event.key === 'Backspace') {
+                event.preventDefault();
+                currentPin = currentPin.slice(0, -1);
+                renderDots();
+            } else if (event.key === 'Escape') {
+                closeMessagesPinModal();
+            }
+        }
+
+        window.openMessagesPinModal = function () {
+            currentPin = '';
+            setError('');
+            renderDots();
+            modal.classList.add('active');
+            document.addEventListener('keydown', onKeyDown);
+        };
+
+        window.closeMessagesPinModal = function () {
+            modal.classList.remove('active');
+            document.removeEventListener('keydown', onKeyDown);
+        };
+
+        function submitDigit(digit) {
+            if (currentPin.length >= 4) return;
+            currentPin += digit;
+            renderDots();
+            if (currentPin.length === 4) verifyPin();
+        }
+
+        window.msgPinKey = function (key) {
+            if (key === 'backspace') {
+                currentPin = currentPin.slice(0, -1);
+                renderDots();
+                return;
+            }
+            submitDigit(key);
+        };
+
+        function verifyPin() {
+            setError('');
+            echoFetch('/api/app_lock/verify', {
+                method: 'POST',
+                headers: Object.assign({ 'Content-Type': 'application/json' }, csrfHeader()),
+                body: JSON.stringify({ pin: currentPin })
+            }).then(function (response) {
+                return response.json().catch(function () {
+                    return { error: 'Could not verify PIN. Try again.' };
+                });
+            }).then(function (data) {
+                if (data.success) {
+                    dots.forEach(function (dot) {
+                        dot.classList.add('success');
+                        dot.classList.remove('filled');
+                    });
+                    setTimeout(function () { window.location.reload(); }, 400);
+                } else {
+                    showPinError(data.error || 'Incorrect PIN');
+                }
+            }).catch(function () {
+                showPinError('Connection lost. Check your internet and try again.');
+            });
+        }
+
+        function showPinError(message) {
+            setError(message);
+            dots.forEach(function (dot) {
+                dot.classList.add('error');
+                dot.classList.remove('filled');
+            });
+            setTimeout(function () {
+                currentPin = '';
+                dots.forEach(function (dot) { dot.classList.remove('error'); });
+                renderDots();
+            }, 600);
+        }
+
+        modal.addEventListener('click', function (event) {
+            if (event.target === modal) closeMessagesPinModal();
+        });
+    })();
+</script>
+{% endblock %}

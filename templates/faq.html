@@ -35,6 +35,14 @@
                 "@type": "Answer",
                 "text": "Yes. All personal notes are encrypted at rest using per-user envelope encryption keys and only accessible by your authenticated session."
             }
+        },
+        {
+            "@type": "Question",
+            "name": "How can a Custom Coded Theme send a wish or other input back to EchoWithin?",
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "A coded theme runs in a sandbox and cannot call the API directly, so it sends a structured postMessage (type echowithin:birthday-wish with id, text and wish_for) to the parent page. The parent validates the message came from the theme frame, saves the wish encrypted for the note owner, and replies with an acknowledgement (type echowithin:birthday-wish-ack). The owner reads saved wishes in the Wishes saved panel at the top of Note and Discussion."
+            }
         }
     ]
 }
@@ -183,6 +191,21 @@
             font-size: 0.85em;
             color: var(--text-dark-color);
             border: 1px solid var(--border-color);
+        }
+
+        .faq-answer-inner pre {
+            background: var(--code-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 0.75rem;
+            overflow-x: auto;
+            font-size: 0.78rem;
+            line-height: 1.55;
+            margin: 0.5rem 0;
+        }
+
+        .faq-item.open.faq-item-tall .faq-answer {
+            max-height: 950px;
         }
 
         .faq-contact {
@@ -480,6 +503,102 @@
                 <div class="faq-answer-inner">
                     In your Personal Space, shared notes show a green "Shared Link" badge. Click it to see all active
                     links, then press the <strong>✕</strong> button next to any link to revoke it instantly.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Coded Themes -->
+    <div class="faq-section">
+        <h2 class="faq-section-title">Custom Coded Themes</h2>
+
+        <div class="faq-item">
+            <button class="faq-question" aria-expanded="false">
+                What is a Custom Coded Theme?
+                <i class="fas fa-chevron-down faq-chevron"></i>
+            </button>
+            <div class="faq-answer">
+                <div class="faq-answer-inner">
+                    A theme written in your own <strong>HTML, CSS, and JavaScript</strong> (up to 100,000 characters), attached when creating a note or chosen in
+                    Share Settings. It is stored encrypted and shown to the recipient in a sandboxed frame, separate from the rest of EchoWithin.
+                    The editor includes Birthday, Multi-Page, and Blank starter templates, and themes can open full screen (immersive) or inline (card).
+                </div>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <button class="faq-question" aria-expanded="false">
+                How does my coded theme get the note content and media?
+                <i class="fas fa-chevron-down faq-chevron"></i>
+            </button>
+            <div class="faq-answer">
+                <div class="faq-answer-inner">
+                    Your code receives <code>window.ECHOWITHIN_NOTE</code> with <code>content</code>, <code>reference</code>, <code>tags</code>,
+                    <code>photo_url</code>, <code>audio_url</code>, <code>document_url</code>, and <code>document_filename</code>.
+                    You can also use the placeholders <code>{{NOTE_CONTENT}}</code>, <code>{{NOTE_REFERENCE}}</code>, <code>{{PHOTO_URL}}</code>,
+                    and <code>{{AUDIO_URL}}</code> in your markup; they are replaced with escaped text before serving.
+                    If your code uses neither and auto-note is on, the note text is appended automatically inside your site.
+                </div>
+            </div>
+        </div>
+
+        <div class="faq-item faq-item-tall">
+            <button class="faq-question" aria-expanded="false">
+                How can a coded theme send input back? (Wish API)
+                <i class="fas fa-chevron-down faq-chevron"></i>
+            </button>
+            <div class="faq-answer">
+                <div class="faq-answer-inner">
+                    A coded theme runs in a sandbox with an opaque origin, and its Content Security Policy blocks <code>fetch</code> to EchoWithin —
+                    so it cannot call the API directly. Instead, send a structured <code>postMessage</code> to the parent page. The parent checks the
+                    message came from the theme frame, saves it, and replies with an acknowledgement you can use for feedback:
+                    <pre>window.parent.postMessage({
+  type: 'echowithin:birthday-wish',
+  id: 1,
+  text: 'A red bicycle',
+  wish_for: 'Lydia'
+}, '*');
+
+window.addEventListener('message', (e) =&gt; {
+  if (e.data?.type === 'echowithin:birthday-wish-ack' &amp;&amp; e.data.id === 1) {
+    // e.data.ok === true when saved.
+    // On failure e.data.error is one of:
+    // 'expired' | 'access_code' | 'locked' | 'unavailable'
+  }
+});</pre>
+                    Behind the scenes the parent posts to <code>POST /share/note/&lt;share_id&gt;/wish</code>. Wishes are limited to 500 characters
+                    (<code>wish_for</code> to 80), sanitized, and stored encrypted under the note owner's key. The recipient needs no account, but the
+                    link must be valid, unexpired, and unlocked, and the theme must be embedded in the shared page — the standalone
+                    <strong>Open Tab</strong> view has no parent to relay to. If no acknowledgement arrives (allow about 10 seconds), treat the send as failed.
+                </div>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <button class="faq-question" aria-expanded="false">
+                Where does the note owner see wishes sent from a coded theme?
+                <i class="fas fa-chevron-down faq-chevron"></i>
+            </button>
+            <div class="faq-answer">
+                <div class="faq-answer-inner">
+                    At the top of the <strong>Note &amp; Discussion</strong> tab on the shared page, in the <strong>Wishes saved</strong> panel.
+                    Only the note owner can read them (the list endpoint requires login and ownership); other people with the link cannot list them.
+                    If you're viewing the note when a wish arrives, the panel updates live and you get a toast.
+                </div>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <button class="faq-question" aria-expanded="false">
+                What are the security limits for coded themes?
+                <i class="fas fa-chevron-down faq-chevron"></i>
+            </button>
+            <div class="faq-answer">
+                <div class="faq-answer-inner">
+                    Themes run with scripts and forms only: no access to your session, account, or other pages, and no same-origin storage.
+                    Inline script/style is allowed, plus scripts from jsDelivr and cdnjs, Google Fonts styles/fonts, and https/data/blob images and media.
+                    Network calls (<code>fetch</code>, XHR, WebSocket) are blocked — use the postMessage wish API above for input,
+                    and note that third-party analytics beacons are also blocked inside coded sites.
                 </div>
             </div>
         </div>

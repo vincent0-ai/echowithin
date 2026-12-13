@@ -313,6 +313,9 @@ def test_auto_note_injection_and_media_in_custom_theme(client, monkeypatch):
     page_body = page_res.get_data(as_text=True)
     assert 'id="ct-music-btn"' in page_body
     assert '/media/serve/photo1' in page_body
+    # Immersive coded themes open full screen by default
+    assert "if (shell.getAttribute('data-mode') === 'immersive')" in page_body
+    assert 'setFullscreen(true);' in page_body
 
     theme_res = client.get(f'/share/note/{share_id}/theme_view')
     assert theme_res.status_code == 200

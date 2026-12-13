@@ -4365,6 +4365,7 @@
         function setTab(mode) {
             if (!tabSite || !tabNote || !viewport || !notePanel) return;
             const showSite = mode === 'site';
+            if (!showSite && isFs) setFullscreen(false);
             viewport.style.display = showSite ? 'block' : 'none';
             notePanel.style.display = showSite ? 'none' : 'block';
             if (discussion) {
@@ -4374,6 +4375,54 @@
             tabSite.style.color = showSite ? '#fff' : '#3e2217';
             tabNote.style.background = showSite ? '#faf5f0' : '#3e2217';
             tabNote.style.color = showSite ? '#3e2217' : '#fff';
+        }
+
+        let isFs = false;
+        const origHeight = frame ? frame.style.height : '';
+
+        function setFullscreen(on) {
+            if (!viewport || !frame) return;
+            isFs = on;
+            if (on) {
+                shell.style.position = 'fixed';
+                shell.style.inset = '0';
+                shell.style.zIndex = '10500';
+                shell.style.background = '#fff';
+                shell.style.padding = '0.75rem';
+                shell.style.margin = '0';
+                shell.style.display = 'flex';
+                shell.style.flexDirection = 'column';
+                shell.style.overflow = 'hidden';
+                viewport.style.flex = '1 1 auto';
+                viewport.style.minHeight = '0';
+                viewport.style.margin = '0';
+                frame.style.height = '100%';
+                document.body.style.overflow = 'hidden';
+                if (fsBtn) fsBtn.innerHTML = '<i class="fas fa-compress" aria-hidden="true"></i> Exit Fullscreen';
+            } else {
+                shell.style.position = '';
+                shell.style.inset = '';
+                shell.style.zIndex = '';
+                shell.style.background = '';
+                shell.style.padding = '';
+                shell.style.margin = '';
+                shell.style.display = '';
+                shell.style.flexDirection = '';
+                shell.style.overflow = '';
+                viewport.style.flex = '';
+                viewport.style.minHeight = '';
+                viewport.style.margin = '';
+                frame.style.height = origHeight;
+                document.body.style.overflow = '';
+                if (fsBtn) fsBtn.innerHTML = '<i class="fas fa-expand" aria-hidden="true"></i> Fullscreen';
+            }
+        }
+
+        if (fsBtn) fsBtn.addEventListener('click', () => setFullscreen(!isFs));
+
+        // Coded themes open full screen by default
+        if (shell.getAttribute('data-mode') === 'immersive') {
+            setFullscreen(true);
         }
 
         if (tabSite) tabSite.addEventListener('click', () => setTab('site'));
@@ -4390,40 +4439,6 @@
                 } else {
                     ctAudio.pause();
                     ctMusicBtn.innerHTML = '<i class="fas fa-play" aria-hidden="true"></i> Play Music';
-                }
-            });
-        }
-
-        if (fsBtn && viewport && frame) {
-            let isFs = false;
-            const origHeight = frame.style.height;
-            fsBtn.addEventListener('click', () => {
-                isFs = !isFs;
-                if (isFs) {
-                    viewport.style.position = 'fixed';
-                    viewport.style.inset = '0';
-                    viewport.style.zIndex = '10500';
-                    viewport.style.borderRadius = '0';
-                    viewport.style.margin = '0';
-                    frame.style.height = '100vh';
-                    fsBtn.innerHTML = '<i class="fas fa-compress" aria-hidden="true"></i> Exit Fullscreen';
-                    // Keep exit button accessible in fullscreen
-                    fsBtn.style.position = 'fixed';
-                    fsBtn.style.top = '12px';
-                    fsBtn.style.right = '12px';
-                    fsBtn.style.zIndex = '10501';
-                } else {
-                    viewport.style.position = '';
-                    viewport.style.inset = '';
-                    viewport.style.zIndex = '';
-                    viewport.style.borderRadius = '10px';
-                    viewport.style.margin = '0 0 1rem 0';
-                    frame.style.height = origHeight;
-                    fsBtn.innerHTML = '<i class="fas fa-expand" aria-hidden="true"></i> Fullscreen';
-                    fsBtn.style.position = '';
-                    fsBtn.style.top = '';
-                    fsBtn.style.right = '';
-                    fsBtn.style.zIndex = '';
                 }
             });
         }

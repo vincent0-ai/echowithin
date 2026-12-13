@@ -538,3 +538,82 @@ def test_shared_note_parent_relays_wishes_and_owner_panel():
     assert 'note_wish_received' in html
     assert 'text.textContent = w.wish' in html
     assert 'Your wish is received' not in html
+
+
+def test_share_settings_shows_attached_media_previews(auth_client, mock_user, monkeypatch):
+    """Reopening Share Settings shows the saved photo, music player, and
+    document link so the owner can confirm attachments were saved."""
+    import main as m
+
+    owner_id = mock_user['_id']
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390ee'),
+        'share_id': 'settings_media',
+        'owner_id': owner_id,
+        'permissions': 'view',
+        'surprise_theme': 'custom',
+        'created_at': datetime.datetime.now(datetime.timezone.utc),
+        'valentine_photo': m.encrypt_note('/media/serve/photo1', user_id=str(owner_id)),
+        'valentine_audio': m.encrypt_note('/media/serve/audio1', user_id=str(owner_id)),
+        'valentine_document': m.encrypt_note('/media/serve/doc1', user_id=str(owner_id)),
+        'valentine_document_filename': 'letter.pdf',
+    }
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = share_doc
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+    mock_users = MagicMock()
+    mock_users.find_one.return_value = {'account_tier': 'premium'}
+    monkeypatch.setattr(m, 'users_conf', mock_users)
+    monkeypatch.setattr(m, 'is_premium', lambda doc: True)
+
+    res = auth_client.get('/share/settings/settings_media')
+    assert res.status_code == 200
+    body = res.get_data(as_text=True)
+    assert 'class="media-thumb"' in body
+    assert '/media/serve/photo1' in body
+    assert '<audio controls' in body
+    assert '/media/serve/audio1' in body
+    assert 'letter.pdf' in body
+    assert '/media/serve/doc1' in body
+    assert 'id="surprise-attachments"' in body
+
+
+def test_share_settings_invalid_photo_type_is_reported(auth_client, mock_user, monkeypatch):
+    """An unsupported photo type fails loudly instead of silently not attaching."""
+    from io import BytesIO
+    import main as m
+
+    owner_id = mock_user['_id']
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390ee'),
+        'share_id': 'settings_media',
+        'owner_id': owner_id,
+        'permissions': 'view',
+        'surprise_theme': 'custom',
+        'created_at': datetime.datetime.now(datetime.timezone.utc),
+    }
+    captured = {}
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = share_doc
+
+    def fake_update(query, update):
+        captured.update(update)
+
+    mock_shares.update_one.side_effect = fake_update
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+    mock_users = MagicMock()
+    mock_users.find_one.return_value = {'account_tier': 'premium'}
+    monkeypatch.setattr(m, 'users_conf', mock_users)
+    monkeypatch.setattr(m, 'is_premium', lambda doc: True)
+
+    res = auth_client.post('/api/share/settings_media/settings', data={
+        'surprise_theme': 'custom',
+        'custom_theme_mode': 'immersive',
+        'custom_theme_html': '<h1>Hi</h1>',
+        'valentine_photo': (BytesIO(b'fake'), 'pic.webp'),
+    }, content_type='multipart/form-data', follow_redirects=True)
+    assert res.status_code == 200
+    body = res.get_data(as_text=True)
+    assert "wasn&#39;t attached. Use a PNG, JPG, JPEG, or GIF file." in body
+    assert 'Settings saved without the failed attachments.' in body
+    assert 'valentine_photo' not in captured.get('$set', {})

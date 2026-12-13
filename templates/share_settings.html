@@ -189,9 +189,33 @@
     }
 
     .media-preview {
-        margin-top: 0.4rem;
+        margin-top: 0.5rem;
         font-size: 0.78rem;
         color: #666;
+    }
+
+    .media-thumb {
+        display: block;
+        width: 100%;
+        max-height: 200px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid #ddd;
+    }
+
+    .media-preview audio {
+        width: 100%;
+    }
+
+    .media-preview-label {
+        margin-top: 0.35rem;
+        font-weight: 600;
+        color: #3e2217;
+    }
+
+    .media-doc-link {
+        color: #3e2217;
+        font-weight: 600;
     }
 
     .capsule-info {
@@ -344,7 +368,8 @@
         </div>
 
         <!-- Attachments -->
-        <div class="settings-card">
+        <div class="settings-card" id="surprise-attachments"
+            style="display: {{ 'block' if share.surprise_theme and share.surprise_theme != 'none' else 'none' }};">
             <h3>Attachments</h3>
             <div class="form-group">
                 <label>
@@ -355,7 +380,10 @@
                     %}disabled{% endif %}
                     style="{% if not user_is_premium %}opacity:0.5;cursor:not-allowed;{% endif %}">
                 {% if valentine_photo %}
-                <div class="media-preview">Current photo attached</div>
+                <div class="media-preview">
+                    <img class="media-thumb" src="{{ valentine_photo }}" alt="Attached photo">
+                    <div class="media-preview-label">Photo attached</div>
+                </div>
                 {% endif %}
             </div>
 
@@ -368,7 +396,10 @@
                     %}disabled{% endif %}
                     style="{% if not user_is_premium %}opacity:0.5;cursor:not-allowed;{% endif %}">
                 {% if valentine_audio %}
-                <div class="media-preview">Current audio attached</div>
+                <div class="media-preview">
+                    <audio controls preload="metadata" src="{{ valentine_audio }}"></audio>
+                    <div class="media-preview-label">Music attached</div>
+                </div>
                 {% endif %}
             </div>
 
@@ -381,7 +412,11 @@
                     not user_is_premium %}disabled{% endif %}
                     style="{% if not user_is_premium %}opacity:0.5;cursor:not-allowed;{% endif %}">
                 {% if valentine_document %}
-                <div class="media-preview">Current document attached</div>
+                <div class="media-preview">
+                    <a class="media-doc-link" href="{{ valentine_document }}" target="_blank"
+                        rel="noopener noreferrer">{{ valentine_document_filename or 'View document' }}</a>
+                    <div class="media-preview-label">Document attached</div>
+                </div>
                 {% endif %}
             </div>
         </div>
@@ -430,6 +465,7 @@
     const themeSelect = document.getElementById('surprise-theme');
     const surpriseOptions = document.getElementById('surprise-options');
     const customThemeEditor = document.getElementById('custom-theme-editor');
+    const surpriseAttachments = document.getElementById('surprise-attachments');
     if (themeSelect) {
         const syncThemeVisibility = () => {
             const val = themeSelect.value;
@@ -438,6 +474,9 @@
             }
             if (customThemeEditor) {
                 customThemeEditor.style.display = val === 'custom' ? 'block' : 'none';
+            }
+            if (surpriseAttachments) {
+                surpriseAttachments.style.display = val === 'none' ? 'none' : 'block';
             }
         };
         themeSelect.addEventListener('change', syncThemeVisibility);

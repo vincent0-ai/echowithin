@@ -1748,6 +1748,7 @@ def share_settings_page(share_id):
                            valentine_photo=valentine_photo,
                            valentine_audio=valentine_audio,
                            valentine_document=valentine_document,
+                           valentine_document_filename=share.get('valentine_document_filename', ''),
                            unlock_date_str=unlock_date_str,
                            user_is_premium=user_is_premium,
                            custom_theme_html=custom_theme_html,
@@ -1844,6 +1845,7 @@ def api_update_share_settings(share_id):
     document_file = request.files.get('valentine_document')
 
     has_media = bool((photo_file and photo_file.filename) or (audio_file and audio_file.filename) or (document_file and document_file.filename))
+    media_errors = []
     if has_media and not m.is_premium(user_doc):
         flash('Uploading attachments is a Premium feature.', 'warning')
     else:
@@ -1870,6 +1872,9 @@ def api_update_share_settings(share_id):
                     update_fields['valentine_photo_encrypted'] = True
                 except Exception as e:
                     current_app.logger.error(f"Share settings photo upload failed: {e}")
+                    media_errors.append("Photo wasn't attached. Please try again.")
+            elif photo_file.filename:
+                media_errors.append("Photo wasn't attached. Use a PNG, JPG, JPEG, or GIF file.")
 
         if audio_file and audio_file.filename:
             ext = audio_file.filename.rsplit('.', 1)[1].lower() if '.' in audio_file.filename else ''
@@ -1892,6 +1897,9 @@ def api_update_share_settings(share_id):
                     update_fields['valentine_audio_encrypted'] = True
                 except Exception as e:
                     current_app.logger.error(f"Share settings audio upload failed: {e}")
+                    media_errors.append("Music wasn't attached. Please try again.")
+            elif audio_file.filename:
+                media_errors.append("Music wasn't attached. Use an MP3, WAV, OGG, M4A, AAC, or WebM file.")
 
         if document_file and document_file.filename:
             ext = document_file.filename.rsplit('.', 1)[1].lower() if '.' in document_file.filename else ''
@@ -1916,6 +1924,9 @@ def api_update_share_settings(share_id):
                     update_fields['valentine_document_filename'] = document_file.filename[:255]
                 except Exception as e:
                     current_app.logger.error(f"Share settings document upload failed: {e}")
+                    media_errors.append("Document wasn't attached. Please try again.")
+            elif document_file.filename:
+                media_errors.append("Document wasn't attached. Use a PDF, DOC, DOCX, TXT, or RTF file.")
 
     # Clear media if switching back to standard
     if surprise_theme == 'none':
@@ -1930,7 +1941,12 @@ def api_update_share_settings(share_id):
         update_fields['use_typewriter'] = False
 
     m.note_shares_conf.update_one({'_id': share['_id']}, {'$set': update_fields})
-    flash('Share settings updated.', 'success')
+    for media_error in media_errors:
+        flash(media_error, 'danger')
+    if media_errors:
+        flash('Settings saved without the failed attachments.', 'warning')
+    else:
+        flash('Share settings updated.', 'success')
     return redirect(url_for('sharing.share_settings_page', share_id=share_id))
 
 

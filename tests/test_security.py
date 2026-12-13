@@ -119,6 +119,15 @@ class TestStaticPages:
         response = https_client.get('/about')
         assert response.status_code == 200
 
+    def test_about_page_links_faq_terms_privacy(self, https_client):
+        """FAQ/Terms/Privacy are hidden in the mobile footer, so About links them."""
+        response = https_client.get('/about')
+        assert response.status_code == 200
+        body = response.get_data(as_text=True)
+        assert 'href="/faq"' in body
+        assert 'href="/terms"' in body
+        assert 'href="/privacy"' in body
+
     def test_terms_page(self, https_client):
         response = https_client.get('/terms')
         assert response.status_code == 200

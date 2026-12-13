@@ -25,6 +25,31 @@
         <p>We believe that privacy and authentic expression go hand-in-hand. Enjoy your stay!</p>
         <br>
 
+        <style>
+            .about-legal-link {
+                display: block;
+                padding: 0.7rem 0;
+                color: var(--primary-color);
+                font-weight: 600;
+                font-size: 0.95rem;
+                text-decoration: none;
+                border-bottom: 1px solid var(--border-color);
+            }
+            .about-legal-link:last-child { border-bottom: none; }
+            .about-legal-link:hover { text-decoration: underline; }
+            .about-legal-link:focus-visible {
+                outline: 3px solid var(--primary-color);
+                outline-offset: 2px;
+            }
+        </style>
+        <div style="background: var(--surface-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px 25px; margin: 25px auto; max-width: 1000px; text-align: left;">
+            <h3 style="margin: 0 0 6px 0; color: var(--primary-color); font-family: 'Poppins', sans-serif; font-weight: 700; font-size: 1.1rem;">Help &amp; Legal</h3>
+            <a class="about-legal-link" href="{{ url_for('pages.faq') }}">Frequently Asked Questions</a>
+            <a class="about-legal-link" href="{{ url_for('pages.terms') }}">Terms and Conditions</a>
+            <a class="about-legal-link" href="{{ url_for('pages.privacy') }}">Privacy Notice</a>
+        </div>
+        <br>
+
         <!-- Native Android App Section -->
         <div id="native-app-section" class="native-app-section"
             style="background: var(--surface-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 25px; margin: 25px auto; box-shadow: 0 4px 12px var(--shadow-color); text-align: left; max-width: 1000px;">

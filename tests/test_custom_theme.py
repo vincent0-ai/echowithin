@@ -317,6 +317,8 @@ def test_auto_note_injection_and_media_in_custom_theme(client, monkeypatch):
     assert page_res.status_code == 200
     page_body = page_res.get_data(as_text=True)
     assert 'id="ct-music-btn"' in page_body
+    assert 'ctAutoplayPending' in page_body
+    assert "document.addEventListener('pointerdown', ctUnlockAutoplay" in page_body
     assert '/media/serve/photo1' in page_body
     # Immersive coded themes open full screen by default
     assert "if (shell.getAttribute('data-mode') === 'immersive')" in page_body

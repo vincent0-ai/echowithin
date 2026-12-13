@@ -596,6 +596,8 @@ window.addEventListener('message', (e) =&gt; {
             <div class="faq-answer">
                 <div class="faq-answer-inner">
                     Themes run with scripts and forms only: no access to your session, account, or other pages, and no same-origin storage.
+                    Background music attached in Share Settings plays through the coded site shell: it attempts to start automatically and, if the
+                    browser blocks autoplay, starts on the first tap or click unless the listener presses Pause Music.
                     Inline script/style is allowed, plus scripts from jsDelivr and cdnjs, Google Fonts styles/fonts, and https/data/blob images and media.
                     Network calls (<code>fetch</code>, XHR, WebSocket) are blocked — use the postMessage wish API above for input,
                     and note that third-party analytics beacons are also blocked inside coded sites.

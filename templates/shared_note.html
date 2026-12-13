@@ -4442,16 +4442,44 @@
         const ctAudio = document.getElementById('custom-theme-audio');
         const ctMusicBtn = document.getElementById('ct-music-btn');
         if (ctAudio && ctMusicBtn) {
+            let ctAutoplayPending = true;
+            let ctUserStopped = false;
+            function updateCtMusicBtn() {
+                ctMusicBtn.innerHTML = ctAudio.paused
+                    ? '<i class="fas fa-play" aria-hidden="true"></i> Play Music'
+                    : '<i class="fas fa-pause" aria-hidden="true"></i> Pause Music';
+            }
+            function startCtMusic() {
+                ctAudio.play().then(() => {
+                    ctAutoplayPending = false;
+                    updateCtMusicBtn();
+                }).catch(() => {
+                    updateCtMusicBtn();
+                });
+            }
             ctMusicBtn.addEventListener('click', () => {
                 if (ctAudio.paused) {
-                    ctAudio.play().then(() => {
-                        ctMusicBtn.innerHTML = '<i class="fas fa-pause" aria-hidden="true"></i> Pause Music';
-                    }).catch(() => {});
+                    ctUserStopped = false;
+                    startCtMusic();
                 } else {
+                    ctUserStopped = true;
+                    ctAutoplayPending = false;
                     ctAudio.pause();
-                    ctMusicBtn.innerHTML = '<i class="fas fa-play" aria-hidden="true"></i> Play Music';
+                    updateCtMusicBtn();
                 }
             });
+            ctAudio.addEventListener('play', updateCtMusicBtn);
+            ctAudio.addEventListener('pause', updateCtMusicBtn);
+            // Autoplay like the built-in surprise themes: try on load, and if the
+            // browser blocks audible autoplay before any interaction, start on the
+            // first tap/click/keypress (unless the listener pressed Pause).
+            startCtMusic();
+            const ctUnlockAutoplay = () => {
+                if (ctAutoplayPending && !ctUserStopped && ctAudio.paused) startCtMusic();
+            };
+            document.addEventListener('pointerdown', ctUnlockAutoplay, { passive: true });
+            document.addEventListener('keydown', ctUnlockAutoplay);
+            document.addEventListener('touchstart', ctUnlockAutoplay, { passive: true });
         }
 
         // Birthday wishes typed inside the sandboxed coded theme arrive via

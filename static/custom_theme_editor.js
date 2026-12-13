@@ -97,8 +97,24 @@
   .wish-btn:focus-visible, nav button:focus-visible {
     outline: 3px solid #ffffff; outline-offset: 2px;
   }
-  .wish-status { margin-top: 0.85rem; color: #d8bf5a; font-weight: 600; }
-  .wish-card { margin-top: 1.25rem; text-align: center; }
+  .wish-status { margin-top: 0.85rem; color: #d8bf5a; font-weight: 600; font-size: 1.05rem; }
+  .wish-form { text-align: left; max-width: 420px; margin: 1rem auto 0; }
+  .wish-form label { display: block; font-weight: 600; margin-bottom: 0.4rem; }
+  .wish-form textarea {
+    width: 100%; background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
+    color: #ffffff; padding: 0.7rem; font: inherit;
+  }
+  .wish-form textarea:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+  .wish-note { color: #c9c9d6; font-size: 0.85rem; margin-top: 0.4rem; }
+  .wish-error { color: #f2b8b5; margin-top: 0.5rem; font-weight: 600; }
+  .wish-actions { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.8rem; }
+  .wish-cancel-btn {
+    background: transparent; color: #d6d6e0; border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px; padding: 0.7rem 1.2rem; font-size: 0.95rem; cursor: pointer;
+  }
+  .wish-cancel-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .wish-cancel-btn:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
   .wish-list { display: grid; gap: 0.75rem; }
   .wish-lead { font-size: 1.08rem; }
   .card {
@@ -181,11 +197,18 @@
       </div>
       <h1>happy birthday!</h1>
       <p class="recipient">Stella</p>
-      <button type="button" id="make-wish-btn" class="wish-btn" aria-pressed="false">Make a wish</button>
-      <p id="wish-status" class="wish-status" role="status" hidden>Wish made.</p>
-      <div id="wish-card" class="card wish-card" hidden>
-        May your year be filled with good health, close family and friends, and small moments that turn into your favorite memories.
-      </div>
+      <button type="button" id="make-wish-btn" class="wish-btn" aria-expanded="false" aria-controls="wish-form">Make a wish</button>
+      <form id="wish-form" class="wish-form" hidden>
+        <label for="wish-input">Your wish for this year</label>
+        <textarea id="wish-input" rows="3" maxlength="500"></textarea>
+        <p class="wish-note">Only the note owner can see this.</p>
+        <p id="wish-error" class="wish-error" role="alert" hidden></p>
+        <div class="wish-actions">
+          <button type="submit" id="wish-send-btn" class="wish-btn">Send my wish</button>
+          <button type="button" id="wish-cancel-btn" class="wish-cancel-btn">Cancel</button>
+        </div>
+      </form>
+      <p id="wish-status" class="wish-status" role="status" hidden></p>
     </section>
 
     <section id="page-message" class="page">
@@ -266,9 +289,53 @@
       });
 
       var wishBtn = document.getElementById('make-wish-btn');
-      var wishCard = document.getElementById('wish-card');
+      var wishForm = document.getElementById('wish-form');
+      var wishInput = document.getElementById('wish-input');
+      var wishSendBtn = document.getElementById('wish-send-btn');
+      var wishCancelBtn = document.getElementById('wish-cancel-btn');
       var wishStatus = document.getElementById('wish-status');
-      var wishMade = false;
+      var wishError = document.getElementById('wish-error');
+      var wishAttempt = 0;
+      var wishTimer = null;
+
+      function showWishError(msg) {
+        if (!wishError) return;
+        wishError.textContent = msg || '';
+        wishError.hidden = !msg;
+      }
+      function setCandlesOut(out) {
+        document.querySelectorAll('.candle').forEach(function (c) { c.classList.toggle('out', out); });
+      }
+      function finishWish(ok, errorKey) {
+        if (wishSendBtn) {
+          wishSendBtn.disabled = false;
+          wishSendBtn.removeAttribute('aria-busy');
+          wishSendBtn.textContent = 'Send my wish';
+        }
+        if (ok) {
+          if (wishForm) wishForm.hidden = true;
+          if (wishBtn) wishBtn.hidden = true;
+          showWishError('');
+          if (wishStatus) {
+            wishStatus.textContent = 'Your wish is received. Thanks for your response.';
+            wishStatus.hidden = false;
+          }
+          return;
+        }
+        var msg = "Your wish didn't send. Try again.";
+        if (errorKey === 'expired') msg = "This link has expired, so your wish can't be sent.";
+        else if (errorKey === 'access_code') msg = 'Enter the access code first, then send your wish again.';
+        else if (errorKey === 'locked') msg = "This wish isn't open yet.";
+        else if (errorKey === 'unavailable') msg = 'This link is no longer available.';
+        showWishError(msg);
+      }
+      window.addEventListener('message', function (e) {
+        if (e.source !== window.parent) return;
+        var d = e.data;
+        if (!d || d.type !== 'echowithin:birthday-wish-ack' || d.id !== wishAttempt) return;
+        clearTimeout(wishTimer);
+        finishWish(!!d.ok, d.error || '');
+      });
 
       function burstConfetti() {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -295,20 +362,54 @@
         }
       }
 
-      if (wishBtn && wishCard && wishStatus) {
+      if (wishBtn && wishForm && wishInput && wishSendBtn && wishStatus) {
         wishBtn.addEventListener('click', function () {
-          wishMade = !wishMade;
-          document.querySelectorAll('.candle').forEach(function (c) {
-            c.classList.toggle('out', wishMade);
+          wishForm.hidden = false;
+          wishBtn.hidden = true;
+          wishBtn.setAttribute('aria-expanded', 'true');
+          wishInput.focus();
+        });
+        if (wishCancelBtn) {
+          wishCancelBtn.addEventListener('click', function () {
+            wishForm.hidden = true;
+            wishBtn.hidden = false;
+            wishBtn.setAttribute('aria-expanded', 'false');
+            setCandlesOut(false);
+            showWishError('');
           });
+        }
+        wishForm.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var text = wishInput.value.trim();
+          if (!text) {
+            showWishError('Write your wish first.');
+            wishInput.focus();
+            return;
+          }
+          if (window.parent === window) {
+            showWishError('Open this page from your shared link to send your wish.');
+            return;
+          }
+          showWishError('');
+          wishStatus.hidden = true;
+          setCandlesOut(true);
+          burstConfetti();
+          wishAttempt += 1;
+          var attempt = wishAttempt;
+          wishSendBtn.disabled = true;
+          wishSendBtn.setAttribute('aria-busy', 'true');
+          wishSendBtn.textContent = 'Sending';
           var nameEl = document.querySelector('.recipient');
-          var name = nameEl ? nameEl.textContent.trim() : '';
-          wishStatus.textContent = name ? ('Wish made for ' + name + '.') : 'Wish made.';
-          wishCard.hidden = !wishMade;
-          wishStatus.hidden = !wishMade;
-          wishBtn.textContent = wishMade ? 'Light the candles again' : 'Make a wish';
-          wishBtn.setAttribute('aria-pressed', String(wishMade));
-          if (wishMade) burstConfetti();
+          window.parent.postMessage({
+            type: 'echowithin:birthday-wish',
+            id: attempt,
+            text: text.slice(0, 500),
+            wish_for: nameEl ? nameEl.textContent.trim().slice(0, 80) : ''
+          }, '*');
+          clearTimeout(wishTimer);
+          wishTimer = setTimeout(function () {
+            if (wishAttempt === attempt) finishWish(false, '');
+          }, 10000);
         });
       }
     })();

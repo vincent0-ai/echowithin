@@ -156,6 +156,14 @@
             </div>
         </div>
         <div id="custom-theme-note-panel" style="{% if custom_theme_mode == 'immersive' %}display:none;{% endif %}">
+            {% if is_owner %}
+            <div style="margin-bottom:0.85rem;background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:1rem 1.25rem;">
+                <h3 style="margin:0 0 0.5rem;font-size:1rem;color:#3e2217;">Wishes saved</h3>
+                <div id="note-wishes-list">
+                    <p style="color:#6f6f6f;margin:0;">Loading wishes…</p>
+                </div>
+            </div>
+            {% endif %}
             {% if valentine_photo %}
             <div class="valentine-photo-container" style="margin-bottom:0.85rem;">
                 <img src="{{ valentine_photo }}" alt="Attached Photo">
@@ -4444,6 +4452,88 @@
                     ctMusicBtn.innerHTML = '<i class="fas fa-play" aria-hidden="true"></i> Play Music';
                 }
             });
+        }
+
+        // Birthday wishes typed inside the sandboxed coded theme arrive via
+        // postMessage (the iframe cannot fetch same-origin itself); relay them
+        // to the wish endpoint and acknowledge so the theme can show feedback.
+        window.addEventListener('message', async function (event) {
+            if (!frame || event.source !== frame.contentWindow) return;
+            const data = event.data;
+            if (!data || data.type !== 'echowithin:birthday-wish') return;
+            const wish = String(data.text || '').trim().slice(0, 500);
+            const wishFor = String(data.wish_for || '').trim().slice(0, 80);
+            let ok = false;
+            let errorKey = '';
+            if (wish) {
+                try {
+                    const resp = await (window.echoFetch || fetch)(`/share/note/${SHARE_ID}/wish`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': CSRF_TOKEN
+                        },
+                        body: JSON.stringify({ wish, wish_for: wishFor })
+                    });
+                    const result = await resp.json().catch(() => ({}));
+                    ok = resp.ok && !!result.success;
+                    if (!ok) {
+                        errorKey = result.error_key || (resp.status === 410 ? 'expired' : resp.status === 401 ? 'access_code' : resp.status === 403 ? 'locked' : resp.status === 404 ? 'unavailable' : '');
+                    }
+                } catch (err) {
+                    ok = false;
+                }
+            }
+            frame.contentWindow.postMessage(
+                { type: 'echowithin:birthday-wish-ack', id: data.id, ok, error: errorKey }, '*'
+            );
+        });
+
+        const wishesList = document.getElementById('note-wishes-list');
+        async function loadNoteWishes() {
+            if (!wishesList) return;
+            try {
+                const resp = await (window.echoFetch || fetch)(`/share/note/${SHARE_ID}/wishes`);
+                if (!resp.ok) throw new Error('wishes ' + resp.status);
+                const wishes = await resp.json();
+                wishesList.replaceChildren();
+                if (!Array.isArray(wishes) || wishes.length === 0) {
+                    const empty = document.createElement('p');
+                    empty.style.cssText = 'color:#6f6f6f;margin:0;';
+                    empty.textContent = 'No wishes yet.';
+                    wishesList.appendChild(empty);
+                    return;
+                }
+                wishes.forEach(function (w) {
+                    const item = document.createElement('div');
+                    item.style.cssText = 'border:1px solid #e5e5e5;border-radius:10px;padding:0.75rem 1rem;background:#fff;margin-bottom:0.5rem;';
+                    const text = document.createElement('p');
+                    text.style.cssText = 'margin:0;color:#2b1e16;white-space:pre-wrap;';
+                    text.textContent = w.wish || '';
+                    const meta = document.createElement('div');
+                    meta.style.cssText = 'font-size:0.78rem;color:#6f6f6f;margin-top:0.35rem;';
+                    const when = w.created_at ? new Date(w.created_at).toLocaleString() : '';
+                    meta.textContent = [w.wish_for ? ('For ' + w.wish_for) : '', when].filter(Boolean).join(' · ');
+                    item.appendChild(text);
+                    item.appendChild(meta);
+                    wishesList.appendChild(item);
+                });
+            } catch (e) {
+                wishesList.textContent = 'Wishes could not be loaded.';
+            }
+        }
+        if (wishesList) {
+            loadNoteWishes();
+            if (window.getEchoSocket) {
+                window.getEchoSocket(function (socket) {
+                    socket.on('note_wish_received', function (payload) {
+                        if (payload && payload.share_id === SHARE_ID) {
+                            loadNoteWishes();
+                            if (typeof showToast === 'function') showToast('New wish received', 'info');
+                        }
+                    });
+                });
+            }
         }
     })();
     const useTypewriter = {{ 'true' if use_typewriter else 'false' }};

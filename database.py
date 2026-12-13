@@ -13,6 +13,7 @@ personal_posts_conf = None
 note_shares_conf = None
 note_versions_conf = None
 note_discussions_conf = None
+note_wishes_conf = None
 push_subscriptions_conf = None
 revoked_push_endpoints_conf = None
 fcm_tokens_conf = None

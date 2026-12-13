@@ -812,6 +812,7 @@ personal_posts_conf = db['personal_posts']
 note_shares_conf = db['note_shares']
 note_versions_conf = db['note_versions']
 note_discussions_conf = db['note_discussions']
+note_wishes_conf = db['note_wishes']
 push_subscriptions_conf = db['push_subscriptions']
 revoked_push_endpoints_conf = db['revoked_push_endpoints']
 fcm_tokens_conf = db['fcm_tokens']  # FCM tokens for native app push notifications
@@ -1240,6 +1241,7 @@ comments_conf.create_index([('parent_id', 1), ('author_id', 1)])
 posts_conf.create_index([('is_pinned', 1), ('pinned_at', -1)])
 unlock_notifications_conf.create_index([('owner_id', 1), ('unlocked_at', -1)])
 note_shares_conf.create_index('share_id', unique=True, sparse=True)
+note_wishes_conf.create_index([('share_id', 1), ('created_at', 1)])
 
 # Populate database module globals so other modules can import them
 database.client = client
@@ -1254,6 +1256,7 @@ database.personal_posts_conf = personal_posts_conf
 database.note_shares_conf = note_shares_conf
 database.note_versions_conf = note_versions_conf
 database.note_discussions_conf = note_discussions_conf
+database.note_wishes_conf = note_wishes_conf
 database.push_subscriptions_conf = push_subscriptions_conf
 database.revoked_push_endpoints_conf = revoked_push_endpoints_conf
 database.fcm_tokens_conf = fcm_tokens_conf

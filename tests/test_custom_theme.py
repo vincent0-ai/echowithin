@@ -333,9 +333,9 @@ def test_auto_note_injection_and_media_in_custom_theme(client, monkeypatch):
     assert '/media/serve/audio1' in theme_body
 
 
-def test_legacy_birthday_theme_patch_unitalics_and_adds_wish():
-    """Saved starter-template copies get non-italic heading/name, ambient
-    animation restart, and a Make-a-wish interaction at serve time."""
+def test_old_saved_birthday_copies_are_served_unmodified():
+    """The serve-time legacy enhancer was removed (owners recreate notes with
+    the fixed template), so old saved copies are served exactly as stored."""
     legacy = (
         '<!DOCTYPE html><html><head><style>'
         'h1 { font-weight: 300; font-style: italic; }'
@@ -356,16 +356,14 @@ def test_legacy_birthday_theme_patch_unitalics_and_adds_wish():
     doc = build_sandboxed_theme_document(
         legacy, {'content': 'Happy birthday Lydia', 'reference': '', 'tags': []}
     )
-    assert 'font-style: italic' not in doc
-    assert doc.count('font-style: normal') >= 2
-    assert 'ewRestartAmbient' in doc
-    assert "btn.id = 'make-wish-btn'" in doc
-    assert 'Light the candles again' in doc
-    assert doc.index('ewRestartAmbient') < doc.rindex('</body>')
+    assert 'font-style: italic' in doc
+    assert 'ewRestartAmbient' not in doc
+    assert 'make-wish-btn' not in doc
+    assert 'echowithin:birthday-wish' not in doc
 
 
-def test_birthday_theme_patch_skips_updated_template_and_other_themes():
-    """Documents without the legacy JS-created-balloon signature are unchanged."""
+def test_updated_birthday_template_served_without_injection():
+    """Custom themes are served as stored; nothing is injected at serve time."""
     updated = (
         '<style>.recipient { font-style: normal; }</style>'
         '<h1>happy birthday!</h1><p class="recipient">Stella</p>'
@@ -387,6 +385,12 @@ def test_birthday_starter_template_is_static_and_not_italic():
     assert 'balloonColors' not in src
     assert 'class="balloon-float"' in src
     assert 'id="make-wish-btn"' in src
+    assert 'id="wish-form"' in src
+    assert 'id="wish-input"' in src
+    assert 'echowithin:birthday-wish' in src
+    assert 'Your wish is received. Thanks for your response.' in src
+    assert 'Noted with Love' not in src
+    assert 'May your year be filled with good health, close family and friends, and small moments that turn into your favorite memories.' not in src
     assert 'scheduleRestart' in src
     assert 'prefers-reduced-motion' in src
 
@@ -398,3 +402,139 @@ def test_shared_note_voice_recording_null_guards():
     assert "document.getElementById('shared-voice-recording-ui').style" not in html
     assert "document.getElementById('shared-voice-timer').textContent" not in html
     assert "if (voiceUi) voiceUi.style.display = 'none';" in html
+
+
+def _mock_wish_collections(monkeypatch, share_doc, inserted):
+    import main as m
+
+    mock_shares = MagicMock()
+    mock_shares.find_one.return_value = share_doc
+    monkeypatch.setattr(m, 'note_shares_conf', mock_shares)
+
+    mock_wishes = MagicMock()
+
+    def fake_insert(doc):
+        inserted.update(doc)
+        return MagicMock(inserted_id=ObjectId('507f1f77bcf86cd7994390bb'))
+
+    mock_wishes.insert_one.side_effect = fake_insert
+    monkeypatch.setattr(m, 'note_wishes_conf', mock_wishes)
+    return mock_wishes
+
+
+def test_wish_submit_anonymous_encrypts(client, mock_user, monkeypatch):
+    """A recipient without an account can submit a wish (relayed by the parent
+    page); it is stored encrypted under the owner's key."""
+    import main as m
+
+    owner_id = mock_user['_id']
+    share_id = 'wish_share_1'
+    inserted = {}
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390cc'),
+        'share_id': share_id,
+        'note_id': ObjectId('507f1f77bcf86cd7994390dd'),
+        'owner_id': owner_id,
+        'surprise_theme': 'custom',
+    }
+    _mock_wish_collections(monkeypatch, share_doc, inserted)
+
+    res = client.post(f'/share/note/{share_id}/wish', json={'wish': 'A red bicycle', 'wish_for': 'Lydia'})
+    assert res.status_code == 200
+    assert res.get_json()['success'] is True
+    assert inserted['wish'] != 'A red bicycle'
+    assert m.decrypt_note(inserted['wish'], user_id=str(owner_id)) == 'A red bicycle'
+    assert m.decrypt_note(inserted['wish_for'], user_id=str(owner_id)) == 'Lydia'
+
+
+def test_wish_owner_readback(auth_client, mock_user, monkeypatch):
+    """Only the owner can list wishes, decrypted, with Z timestamps."""
+    import main as m
+
+    owner_id = mock_user['_id']
+    share_id = 'wish_share_1'
+    inserted = {}
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390cc'),
+        'share_id': share_id,
+        'note_id': ObjectId('507f1f77bcf86cd7994390dd'),
+        'owner_id': owner_id,
+        'surprise_theme': 'custom',
+    }
+    mock_wishes = _mock_wish_collections(monkeypatch, share_doc, inserted)
+    mock_wishes.find.return_value.sort.return_value.limit.return_value = [{
+        'wish': m.encrypt_note('A red bicycle', user_id=str(owner_id)),
+        'wish_for': m.encrypt_note('Lydia', user_id=str(owner_id)),
+        'created_at': datetime.datetime.now(datetime.timezone.utc),
+    }]
+
+    res = auth_client.get(f'/share/note/{share_id}/wishes')
+    assert res.status_code == 200
+    data = res.get_json()
+    assert data[0]['wish'] == 'A red bicycle'
+    assert data[0]['wish_for'] == 'Lydia'
+    assert data[0]['created_at'].endswith('Z')
+
+
+def test_wish_readback_non_owner_forbidden(admin_client, monkeypatch):
+    """An authenticated non-owner cannot list another share's wishes."""
+    inserted = {}
+    share_doc = {
+        '_id': ObjectId('507f1f77bcf86cd7994390cc'),
+        'share_id': 'wish_share_1',
+        'note_id': ObjectId('507f1f77bcf86cd7994390dd'),
+        'owner_id': ObjectId('507f1f77bcf86cd799439011'),
+        'surprise_theme': 'custom',
+    }
+    _mock_wish_collections(monkeypatch, share_doc, inserted)
+
+    res = admin_client.get('/share/note/wish_share_1/wishes')
+    assert res.status_code == 403
+
+
+def test_wish_submit_gates(client, monkeypatch):
+    """Expired/access-code shares and empty wishes are rejected with error keys."""
+    inserted = {}
+    base_share = {
+        '_id': ObjectId('507f1f77bcf86cd7994390cc'),
+        'share_id': 'wish_share_gates',
+        'note_id': ObjectId('507f1f77bcf86cd7994390dd'),
+        'owner_id': ObjectId('507f1f77bcf86cd799439011'),
+        'surprise_theme': 'custom',
+    }
+    mock_wishes = _mock_wish_collections(monkeypatch, dict(base_share), inserted)
+
+    import main as m
+    mock_shares = m.note_shares_conf
+
+    mock_shares.find_one.return_value = {
+        **base_share,
+        'expires_at': datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1),
+    }
+    res = client.post('/share/note/wish_share_gates/wish', json={'wish': 'A kite'})
+    assert res.status_code == 410
+    assert res.get_json()['error_key'] == 'expired'
+
+    mock_shares.find_one.return_value = {**base_share, 'access_code_hash': 'hashed_secret'}
+    res = client.post('/share/note/wish_share_gates/wish', json={'wish': 'A kite'})
+    assert res.status_code == 401
+    assert res.get_json()['error_key'] == 'access_code'
+
+    mock_shares.find_one.return_value = dict(base_share)
+    res = client.post('/share/note/wish_share_gates/wish', json={'wish': '   '})
+    assert res.status_code == 400
+    assert res.get_json()['error_key'] == 'empty'
+    assert 'wish' not in inserted
+
+
+def test_shared_note_parent_relays_wishes_and_owner_panel():
+    """The parent page relays sandboxed-theme wishes to the API, acknowledges
+    the iframe, and renders the owner-only wishes list via textContent."""
+    html = (Path(__file__).parent.parent / 'templates' / 'shared_note.html').read_text(encoding='utf-8')
+    assert 'echowithin:birthday-wish' in html
+    assert 'echowithin:birthday-wish-ack' in html
+    assert '/wish`' in html
+    assert 'id="note-wishes-list"' in html
+    assert 'note_wish_received' in html
+    assert 'text.textContent = w.wish' in html
+    assert 'Your wish is received' not in html

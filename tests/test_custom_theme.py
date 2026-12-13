@@ -7,6 +7,7 @@
 """
 
 import datetime
+from pathlib import Path
 from bson.objectid import ObjectId
 from unittest.mock import MagicMock
 
@@ -203,6 +204,10 @@ def test_shared_note_and_theme_view_sandbox_csp(client, monkeypatch):
     csp = theme_res.headers.get('Content-Security-Policy', '')
     assert 'sandbox allow-scripts allow-forms;' in csp
     assert 'allow-same-origin' not in csp
+    # frame-ancestors in the theme CSP supersedes X-Frame-Options; sending both
+    # makes browsers warn the XFO header is ignored.
+    assert theme_res.headers.get('X-Frame-Options') is None
+    assert "frame-ancestors 'self'" in csp
     assert theme_res.headers.get('X-Content-Type-Options') == 'nosniff'
     theme_body = theme_res.get_data(as_text=True)
     assert '<h1>happy birthday!</h1>' in theme_body
@@ -326,3 +331,70 @@ def test_auto_note_injection_and_media_in_custom_theme(client, monkeypatch):
     assert 'id="echowithin-auto-note"' in theme_body
     assert '/media/serve/photo1' in theme_body
     assert '/media/serve/audio1' in theme_body
+
+
+def test_legacy_birthday_theme_patch_unitalics_and_adds_wish():
+    """Saved starter-template copies get non-italic heading/name, ambient
+    animation restart, and a Make-a-wish interaction at serve time."""
+    legacy = (
+        '<!DOCTYPE html><html><head><style>'
+        'h1 { font-weight: 300; font-style: italic; }'
+        '.recipient { font-style: italic; color: #b8b8c7; }'
+        '.balloon { animation: floatUp linear infinite; }'
+        '.flame { animation: flicker 1.4s infinite alternate; }'
+        '</style></head><body>'
+        '<main><section id="page-home" class="page active">'
+        '<div class="cake-wrap"><div class="candle"><div class="flame"></div></div>'
+        '<div class="frosting"></div></div>'
+        '<h1>happy birthday!</h1><p class="recipient">Lydia</p>'
+        '</section></main>'
+        "<script>var balloonColors = ['#d8bf5a'];"
+        "balloonColors.forEach(function (c) { var b = document.createElement('div');"
+        " b.className = 'balloon'; document.body.appendChild(b); });</script>"
+        '</body></html>'
+    )
+    doc = build_sandboxed_theme_document(
+        legacy, {'content': 'Happy birthday Lydia', 'reference': '', 'tags': []}
+    )
+    assert 'font-style: italic' not in doc
+    assert doc.count('font-style: normal') >= 2
+    assert 'ewRestartAmbient' in doc
+    assert "btn.id = 'make-wish-btn'" in doc
+    assert 'Light the candles again' in doc
+    assert doc.index('ewRestartAmbient') < doc.rindex('</body>')
+
+
+def test_birthday_theme_patch_skips_updated_template_and_other_themes():
+    """Documents without the legacy JS-created-balloon signature are unchanged."""
+    updated = (
+        '<style>.recipient { font-style: normal; }</style>'
+        '<h1>happy birthday!</h1><p class="recipient">Stella</p>'
+        '<button type="button" id="make-wish-btn">Make a wish</button>'
+        '<div class="balloon-float"></div>'
+    )
+    doc = build_sandboxed_theme_document(
+        updated, {'content': 'Hi', 'reference': '', 'tags': []}
+    )
+    assert 'ewRestartAmbient' not in doc
+    assert doc.count('make-wish-btn') == 1
+
+
+def test_birthday_starter_template_is_static_and_not_italic():
+    """The shipped birthday template renders balloons in markup (not JS-created),
+    keeps the recipient name upright, and ships the wish interaction."""
+    src = (Path(__file__).parent.parent / 'static' / 'custom_theme_editor.js').read_text(encoding='utf-8')
+    assert 'font-style: italic' not in src
+    assert 'balloonColors' not in src
+    assert 'class="balloon-float"' in src
+    assert 'id="make-wish-btn"' in src
+    assert 'scheduleRestart' in src
+    assert 'prefers-reduced-motion' in src
+
+
+def test_shared_note_voice_recording_null_guards():
+    """cancel/send voice recording must not dereference missing recording UI
+    elements (they are absent for viewers and on coded-theme pages)."""
+    html = (Path(__file__).parent.parent / 'templates' / 'shared_note.html').read_text(encoding='utf-8')
+    assert "document.getElementById('shared-voice-recording-ui').style" not in html
+    assert "document.getElementById('shared-voice-timer').textContent" not in html
+    assert "if (voiceUi) voiceUi.style.display = 'none';" in html

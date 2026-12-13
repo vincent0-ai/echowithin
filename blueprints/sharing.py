@@ -30,6 +30,128 @@ CUSTOM_THEME_CSP = (
 )
 
 
+# Saved copies of the starter birthday template predate the template fix in
+# static/custom_theme_editor.js and are encrypted at rest, so the fix for
+# those live pages has to happen here at serve time. The enhancer only runs
+# on documents carrying the old template's JS-created balloons signature.
+_LEGACY_BIRTHDAY_ENHANCER = r'''<script>
+(function () {
+  function ewRestartAmbient() {
+    document.querySelectorAll('.balloon, .confetti').forEach(function (el) {
+      var dur = el.style.animationDuration;
+      var delay = el.style.animationDelay;
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      if (dur) el.style.animationDuration = dur;
+      if (delay) el.style.animationDelay = delay;
+    });
+  }
+  function ewScheduleRestart() {
+    requestAnimationFrame(function () { requestAnimationFrame(ewRestartAmbient); });
+  }
+  ewScheduleRestart();
+  window.addEventListener('load', ewScheduleRestart);
+  window.addEventListener('pageshow', ewScheduleRestart);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) ewScheduleRestart();
+  });
+
+  var rec = document.querySelector('.recipient');
+  var home = document.getElementById('page-home');
+  if (!rec || !home || document.getElementById('make-wish-btn')) return;
+  var style = document.createElement('style');
+  style.textContent =
+    '.flame{transition:transform .35s ease,opacity .35s ease;}' +
+    '.candle.out .flame{animation:none;transform:translateX(-50%) scale(0);opacity:0;}' +
+    '.ew-wish-btn{background:#d8bf5a;color:#23232e;border:none;border-radius:999px;' +
+    'padding:.7rem 1.5rem;font-size:.95rem;font-weight:700;cursor:pointer;}' +
+    '.ew-wish-btn:hover{background:#e5cf7d;}' +
+    '.ew-wish-btn:focus-visible{outline:3px solid #fff;outline-offset:2px;}' +
+    '.ew-wish-status{margin-top:.85rem;color:#d8bf5a;font-weight:600;}' +
+    '.ew-wish-card{margin-top:1.25rem;text-align:center;}' +
+    '.ew-burst-piece{position:fixed;width:7px;height:10px;z-index:20;pointer-events:none;' +
+    'animation:ewBurst .95s cubic-bezier(.17,.84,.44,1) forwards;}' +
+    '@keyframes ewBurst{to{transform:translate(var(--tx,0),var(--ty,0)) rotate(var(--rot,0deg));opacity:0;}}';
+  document.head.appendChild(style);
+
+  var wished = false;
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'make-wish-btn';
+  btn.className = 'ew-wish-btn';
+  btn.textContent = 'Make a wish';
+  btn.setAttribute('aria-pressed', 'false');
+  var status = document.createElement('p');
+  status.className = 'ew-wish-status';
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  var card = document.createElement('div');
+  card.className = 'card ew-wish-card';
+  card.hidden = true;
+  card.textContent = 'May your year be filled with good health, close family and friends, and small moments that turn into favorite memories.';
+  var parent = rec.parentNode;
+  parent.insertBefore(btn, rec.nextSibling);
+  parent.insertBefore(status, btn.nextSibling);
+  parent.insertBefore(card, status.nextSibling);
+
+  function ewBurst() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var wrap = document.querySelector('.cake-wrap');
+    if (!wrap) return;
+    var r = wrap.getBoundingClientRect();
+    var cx = r.left + r.width / 2;
+    var cy = r.top + 12;
+    var colors = ['#d8bf5a', '#99c4e6', '#f2f1e1', '#d9534f'];
+    for (var i = 0; i < 36; i++) {
+      var piece = document.createElement('div');
+      piece.className = 'ew-burst-piece';
+      piece.setAttribute('aria-hidden', 'true');
+      piece.style.background = colors[i % colors.length];
+      piece.style.left = cx + 'px';
+      piece.style.top = cy + 'px';
+      var angle = Math.random() * Math.PI * 2;
+      var dist = 70 + Math.random() * 130;
+      piece.style.setProperty('--tx', (Math.cos(angle) * dist) + 'px');
+      piece.style.setProperty('--ty', (Math.sin(angle) * dist - 40) + 'px');
+      piece.style.setProperty('--rot', (Math.random() * 540 - 270) + 'deg');
+      piece.addEventListener('animationend', function () { this.remove(); });
+      document.body.appendChild(piece);
+    }
+  }
+
+  btn.addEventListener('click', function () {
+    wished = !wished;
+    document.querySelectorAll('.candle').forEach(function (c) {
+      c.classList.toggle('out', wished);
+    });
+    status.textContent = 'Wish made for ' + rec.textContent.trim() + '.';
+    status.hidden = !wished;
+    card.hidden = !wished;
+    btn.textContent = wished ? 'Light the candles again' : 'Make a wish';
+    btn.setAttribute('aria-pressed', String(wished));
+    if (wished) ewBurst();
+  });
+})();
+</script>'''
+
+
+def _patch_legacy_birthday_theme(rendered):
+    """Un-italicize the starter birthday heading/name and add the wish
+    interaction to saved starter-template copies (see enhancer note above)."""
+    lower = (rendered or '').lower()
+    if 'ballooncolors' not in lower.replace(' ', '') or '.recipient' not in lower or 'happy birthday' not in lower:
+        return rendered
+    rendered = re.sub(r'(\.recipient[^{]*\{[^}]*?)font-style\s*:\s*italic\s*;',
+                      r'\1font-style: normal;', rendered, flags=re.IGNORECASE)
+    rendered = re.sub(r'(\bh1\s*\{[^}]*?)font-style\s*:\s*italic\s*;',
+                      r'\1font-style: normal;', rendered, flags=re.IGNORECASE)
+    body_close = re.search(r'</body>', rendered, flags=re.IGNORECASE)
+    if body_close:
+        return rendered[:body_close.start()] + '\n' + _LEGACY_BIRTHDAY_ENHANCER + '\n' + rendered[body_close.start():]
+    return rendered + '\n' + _LEGACY_BIRTHDAY_ENHANCER
+
+
 def prepare_custom_theme_fields(m, user_id, raw_html, raw_mode='immersive', auto_note=True):
     """Validate, normalize, and encrypt custom coded theme fields."""
     code = (raw_html or '').strip()
@@ -58,6 +180,7 @@ def build_sandboxed_theme_document(raw_html, note_context=None, auto_note=False)
     rendered = rendered.replace('{{NOTE_REFERENCE}}', html.escape(ctx.get('reference', '')))
     rendered = rendered.replace('{{PHOTO_URL}}', html.escape(ctx.get('photo_url') or ''))
     rendered = rendered.replace('{{AUDIO_URL}}', html.escape(ctx.get('audio_url') or ''))
+    rendered = _patch_legacy_birthday_theme(rendered)
 
     auto_note_block = ''
     if auto_note and not uses_note_binding and (ctx.get('content') or '').strip():

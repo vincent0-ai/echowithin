@@ -65,6 +65,8 @@ class TestCSPHeaders:
         directives = {d.split()[0]: d for d in csp.split(';') if d.strip()}
         assert 'https://static.cloudflareinsights.com' in directives.get('script-src', '')
         assert 'https://cloudflareinsights.com' in directives.get('connect-src', '')
+        assert 'https://static.cloudflareinsights.com' in directives.get('connect-src', '')
+        assert directives.get('frame-src', '').strip() == "frame-src 'self'"
 
 
 class TestSecurityHeaders:

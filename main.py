@@ -1832,8 +1832,10 @@ def enforce_canonical_domain_and_https():
 @app.after_request
 def add_security_headers(response):
     """Add security headers to all responses."""
-    # Prevent clickjacking
-    response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    # Prevent clickjacking. Skipped for theme_view: its CSP frame-ancestors
+    # supersedes X-Frame-Options, and sending both makes browsers warn it is ignored.
+    if not getattr(g, 'custom_csp_applied', False):
+        response.headers['X-Frame-Options'] = 'SAMEORIGIN'
     # Prevent MIME type sniffing
     response.headers['X-Content-Type-Options'] = 'nosniff'
     # Referrer policy
@@ -1882,7 +1884,8 @@ def add_security_headers(response):
             "img-src 'self' https: data: blob:; "
             "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://maxcdn.bootstrapcdn.com; "
             "media-src 'self' blob: https://res.cloudinary.com; "
-            "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com wss://echowithin.xyz https://cdn.socket.io https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cloudflareinsights.com; "
+            "frame-src 'self'; "
+            "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com wss://echowithin.xyz https://cdn.socket.io https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cloudflareinsights.com https://static.cloudflareinsights.com; "
             "frame-ancestors 'self'; "
             "base-uri 'self'; "
             "form-action 'self' https://accounts.google.com; "

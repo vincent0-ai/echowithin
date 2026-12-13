@@ -3632,13 +3632,15 @@
             const upBtn = document.getElementById('upload-audio-btn');
             if (recBtn) recBtn.style.display = 'none';
             if (upBtn) upBtn.style.display = 'none';
-            document.getElementById('shared-voice-recording-ui').style.display = 'flex';
+            const voiceUi = document.getElementById('shared-voice-recording-ui');
+            if (voiceUi) voiceUi.style.display = 'flex';
 
             sharedRecordingTimer = setInterval(() => {
                 const elapsed = Math.floor((Date.now() - sharedRecordingStartTime) / 1000);
                 const mins = Math.floor(elapsed / 60);
                 const secs = (elapsed % 60).toString().padStart(2, '0');
-                document.getElementById('shared-voice-timer').textContent = `${mins}:${secs}`;
+                const timerEl = document.getElementById('shared-voice-timer');
+                if (timerEl) timerEl.textContent = `${mins}:${secs}`;
             }, 1000);
 
         }).catch(err => {
@@ -3658,7 +3660,8 @@
         }
         clearInterval(sharedRecordingTimer);
         _sharedVoiceState = 'idle';
-        document.getElementById('shared-voice-recording-ui').style.display = 'none';
+        const voiceUi = document.getElementById('shared-voice-recording-ui');
+        if (voiceUi) voiceUi.style.display = 'none';
         const recBtn = document.getElementById('record-audio-btn');
         const upBtn = document.getElementById('upload-audio-btn');
         if (recBtn) recBtn.style.display = 'inline-flex';
@@ -3666,7 +3669,7 @@
     };
 
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden) {
+        if (document.hidden && _sharedVoiceState !== 'idle') {
             if (typeof window.cancelSharedVoiceRecording === 'function') {
                 window.cancelSharedVoiceRecording();
             }

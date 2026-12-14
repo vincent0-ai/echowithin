@@ -348,7 +348,7 @@ def test_old_saved_birthday_copies_are_served_unmodified():
         '<main><section id="page-home" class="page active">'
         '<div class="cake-wrap"><div class="candle"><div class="flame"></div></div>'
         '<div class="frosting"></div></div>'
-        '<h1>happy birthday!</h1><p class="recipient">Lydia</p>'
+        '<h1>happy birthday!</h1><p class="recipient">Sam</p>'
         '</section></main>'
         "<script>var balloonColors = ['#d8bf5a'];"
         "balloonColors.forEach(function (c) { var b = document.createElement('div');"
@@ -356,7 +356,7 @@ def test_old_saved_birthday_copies_are_served_unmodified():
         '</body></html>'
     )
     doc = build_sandboxed_theme_document(
-        legacy, {'content': 'Happy birthday Lydia', 'reference': '', 'tags': []}
+        legacy, {'content': 'Happy birthday Sam', 'reference': '', 'tags': []}
     )
     assert 'font-style: italic' in doc
     assert 'ewRestartAmbient' not in doc
@@ -441,12 +441,12 @@ def test_wish_submit_anonymous_encrypts(client, mock_user, monkeypatch):
     }
     _mock_wish_collections(monkeypatch, share_doc, inserted)
 
-    res = client.post(f'/share/note/{share_id}/wish', json={'wish': 'A red bicycle', 'wish_for': 'Lydia'})
+    res = client.post(f'/share/note/{share_id}/wish', json={'wish': 'A red bicycle', 'wish_for': 'Sam'})
     assert res.status_code == 200
     assert res.get_json()['success'] is True
     assert inserted['wish'] != 'A red bicycle'
     assert m.decrypt_note(inserted['wish'], user_id=str(owner_id)) == 'A red bicycle'
-    assert m.decrypt_note(inserted['wish_for'], user_id=str(owner_id)) == 'Lydia'
+    assert m.decrypt_note(inserted['wish_for'], user_id=str(owner_id)) == 'Sam'
 
 
 def test_wish_owner_readback(auth_client, mock_user, monkeypatch):
@@ -466,7 +466,7 @@ def test_wish_owner_readback(auth_client, mock_user, monkeypatch):
     mock_wishes = _mock_wish_collections(monkeypatch, share_doc, inserted)
     mock_wishes.find.return_value.sort.return_value.limit.return_value = [{
         'wish': m.encrypt_note('A red bicycle', user_id=str(owner_id)),
-        'wish_for': m.encrypt_note('Lydia', user_id=str(owner_id)),
+        'wish_for': m.encrypt_note('Sam', user_id=str(owner_id)),
         'created_at': datetime.datetime.now(datetime.timezone.utc),
     }]
 
@@ -474,7 +474,7 @@ def test_wish_owner_readback(auth_client, mock_user, monkeypatch):
     assert res.status_code == 200
     data = res.get_json()
     assert data[0]['wish'] == 'A red bicycle'
-    assert data[0]['wish_for'] == 'Lydia'
+    assert data[0]['wish_for'] == 'Sam'
     assert data[0]['created_at'].endswith('Z')
 
 
